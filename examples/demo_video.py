@@ -287,10 +287,11 @@ def metric_demo(args):
                     print(json.dumps(row, allow_nan=False), file=log)
                 peak = max(peak, len(live))
                 available += row["plane_support"] is not None
-                warnings += any("ttc" in e for e in row["alerts"])
+                warnings += any(e["kind"] == "imminent_collision" for e in row["alerts"])
                 count += 1
                 times.append(time.perf_counter() - tick)
         finally:
+            session.close()
             writer.close()
             cap.release()
             if log:

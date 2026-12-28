@@ -1,4 +1,4 @@
-"""Replay the published 48-clip cohort with the same causal observer as the CLI."""
+"""Replay the published cohort and replication set with the same causal observer as the CLI."""
 
 import argparse
 import csv
@@ -9,21 +9,24 @@ import cv2
 import numpy as np
 from opensight.alerts import COLLISION
 from opensight.bev_3d import MetricDepth
+from opensight.conflict import LEVELS, fuse
 from opensight.metric import MetricSession
 from opensight.realtime import WorldDetector
 from opensight.rules import Event
 
-from .accident_data import TYPES, selection
+from .accident_data import TYPES
+from .cohort import cohorts
 from .crashes import score
 
 
-def replay(path, detector, depth, row=None):
+def replay(path, detector, depth, row=None, negative=False):
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
         raise ValueError(path)
     session = MetricSession(cap.get(5), detector, depth)
     count = valid = warn = 0
-    events = []
+    events = {name: [] for name in LEVELS}
+    counts = dict.fromkeys(LEVELS, 0)
     hints = []
     advisory = 0
     try:
@@ -44,9 +47,17 @@ def replay(path, detector, depth, row=None):
                 (ts, Event("image", a["image_ids"], a["ttc"], a["point"]))
                 for a in report["image_advisories"]
             )
-            events.extend((ts, Event(COLLISION, a["ids"], a["ttc"], a["point"])) for a in hits)
+            for name in LEVELS:
+                alarms = fuse(report["motion_peaks"], report["metric_contacts"], name)
+                if name == report["collision_policy"] and alarms != hits:
+                    raise RuntimeError("CLI mismatch")
+                counts[name] += bool(alarms)
+                events[name].extend(
+                    (ts, Event(COLLISION, a["ids"], a.get("ttc"), a["point"])) for a in alarms
+                )
     finally:
         cap.release()
+        session.close()
     result = {
         "clip": path.stem,
         "frames": count,
@@ -54,6 +65,17 @@ def replay(path, detector, depth, row=None):
         "warning_frames": warn,
         "advisory_frames": advisory,
     }
+    for name in LEVELS:
+        result[name + "_frames"] = counts[name]
+        result[name + "_events"] = len(events[name])
+    if negative:
+        if not count:
+            raise ValueError(path)
+        result["windows"] = int((ts + 1 / session.fps) / 1.5 + 1e-6)
+        for name in LEVELS:
+            result[name + "_windows"] = len(
+                {int(t / 1.5) for t, _ in events[name] if int(t / 1.5) < result["windows"]}
+            )
     if row:
         if (
             count != int(row["accident_frame"])
@@ -62,21 +84,30 @@ def replay(path, detector, depth, row=None):
         ):
             raise ValueError(path)
         bounds = [float(row[k]) for k in ("x1", "y1", "x2", "y2")]
-        early, timed, hit, lead = score(events, ts, bounds)
+        for name in LEVELS:
+            early, timed, hit, lead = score(events[name], ts, bounds)
+            result.update(
+                {
+                    name + "_early": early,
+                    name + "_timed": timed,
+                    name + "_hit": hit,
+                    name + "_lead": lead,
+                }
+            )
+        early, timed, hit, lead = score(events["guarded"], ts, bounds)
         early2, timed2, hit2, _ = score(hints, ts, bounds)
         result.update(image_control=early2, image_timed=timed2, image_localized=hit2)
         result.update(type=row["type"], control=early, timed=timed, localized=hit, lead_s=lead)
     return result
 
 
-def main(root, dest):
+def main(root, dest, cohort="original"):
     cv2.setNumThreads(2)
     detector = WorldDetector()
     depth = MetricDepth()
     rows = []
-    for r in selection(root):
-        if r["split_in_distribution"] != "test":
-            continue
+    train, old, new = cohorts(root)
+    for r in {"development": train[:40], "original": old, "transfer": new}[cohort]:
         path = root / Path(r["path"]).name
         result = replay(path, detector, depth, r)
         rows.append(result)
@@ -96,6 +127,17 @@ def main(root, dest):
             "median lead",
             np.median(leads) if leads else "-",
         )
+    for policy in LEVELS:
+        leads = [r[policy + "_lead"] for r in rows if r[policy + "_hit"]]
+        print(
+            policy,
+            "early/timed/localized",
+            *[sum(r[policy + "_" + k] for r in rows) for k in ("early", "timed", "hit")],
+            "median lead",
+            np.median(leads) if leads else "-",
+            "warning frames",
+            sum(r[policy + "_frames"] for r in rows),
+        )
     print("plane valid", sum(r["ground"] for r in rows), "/", sum(r["frames"] for r in rows))
 
 
@@ -103,6 +145,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("root", type=Path)
     p.add_argument("dest", type=Path)
+    p.add_argument("--cohort", choices=["development", "original", "transfer"], default="original")
     p.add_argument("--queue", action="store_true")
     args = p.parse_args()
     if args.queue:
@@ -111,4 +154,4 @@ if __name__ == "__main__":
         print(data)
         args.dest.write_text(json.dumps(data) + "\n")
     else:
-        main(args.root, args.dest)
+        main(args.root, args.dest, args.cohort)

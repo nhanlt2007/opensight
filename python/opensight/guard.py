@@ -10,6 +10,7 @@ from pathlib import Path
 import cv2
 
 from .alerts import Notifications
+from .conflict import LEVELS
 from .metric import MetricSession
 
 
@@ -43,13 +44,28 @@ def overlay(image, row):
             1,
             cv2.LINE_AA,
         )
-    text = "Estimated ground / research" if row["plane_support"] else "NO GROUND / alerts paused"
+    for alert in row["alerts"]:
+        if "point" in alert:
+            u, v = alert["point"]
+            cv2.drawMarker(
+                image,
+                (round(image.shape[1] * u), round(image.shape[0] * v)),
+                (60, 45, 241),
+                cv2.MARKER_CROSS,
+                24,
+                3,
+            )
+    text = "Estimated ground / research" if row["plane_support"] else "NO GROUND / 3D paused"
     if row["alerts"]:
         event = row["alerts"][0]
         text = event["kind"].upper().replace("_", " ")
+        if "source" in event:
+            text += " / " + event["source"].upper()
         if "ttc" in event:
             text += f"  {event['ttc']:.2f}s"
-    cv2.rectangle(image, (0, 0), (image.shape[1], 36), (56, 30, 171) if hot else (30, 23, 12), -1)
+    cv2.rectangle(
+        image, (0, 0), (image.shape[1], 36), (56, 30, 171) if row["alerts"] else (30, 23, 12), -1
+    )
     cv2.putText(image, text, (10, 25), 0, 0.62, (255, 255, 255), 2, cv2.LINE_AA)
     return image
 
@@ -62,6 +78,12 @@ def main(argv=None):
         "--source",
         required=True,
         help="MP4, RTSP URL or webcam index. Use env:NAME for private URLs",
+    )
+    g.add_argument(
+        "--policy",
+        choices=tuple(LEVELS),
+        default="guarded",
+        help="Fixed CCTV only. Review is noisy and intended for offline inspection.",
     )
     g.add_argument("--jsonl", type=Path)
     g.add_argument("--webhook-env", help="Environment variable holding HTTPS destination")
@@ -82,6 +104,8 @@ def main(argv=None):
     g.add_argument("--fps", type=float, help="Override nominal frame rate")
     g.add_argument("--record", type=Path, help="Save HUD as MP4")
     a = p.parse_args(argv)
+    if a.dashcam and a.policy != "guarded":
+        p.error("Collision policies require a fixed camera")
     if a.direction and not 0 < sum(v * v for v in a.direction) < float("inf"):
         p.error("Choose a finite, nonzero direction")
     if a.limit < 0:
@@ -105,10 +129,10 @@ def main(argv=None):
     fps = a.fps or cap.get(cv2.CAP_PROP_FPS)
     if not 1 <= fps <= 120:
         p.error("Invalid stream rate, provide --fps")
-    stream = writer = notifier = None
+    session = stream = writer = notifier = None
     n = alerts = 0
     try:
-        session = MetricSession(fps, direction=a.direction, moving=a.dashcam)
+        session = MetricSession(fps, direction=a.direction, moving=a.dashcam, policy=a.policy)
         notifier = Notifications(url, a.bell)
         for path in targets:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -143,6 +167,8 @@ def main(argv=None):
         print(f"frames={n} alert_frames={alerts} ACI_updates={session.updates}", file=sys.stderr)
     finally:
         cap.release()
+        if session:
+            session.close()
         if writer is not None:
             writer.release()
         if stream is not None and stream is not sys.stdout:

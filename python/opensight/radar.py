@@ -103,6 +103,7 @@ class Radar:
         tracks = report["tracks"]
         paths = {state[0]: path for state, path in zip(f.tracks, tubes)}
         events = report["alerts"]
+        conflict = next((a for a in events if a["kind"] == "imminent_collision"), None)
         imminent = next((a for a in events if "ttc" in a), None)
         hot = {k for event in events for k in event["ids"]}
         visible = sorted(
@@ -197,11 +198,17 @@ class Radar:
             yy = max(y, 19)
             cv2.rectangle(view, (l, yy - 18), (l + ww, yy), c, -1)
             label(view, txt, l + 4, yy - 4, INK, 0.41)
+        for e in events:
+            if "point" in e:
+                u, v = e["point"]
+                at = round(dx + tw * u), round(dy + th * v)
+                cv2.circle(view, at, 24, HOT, 2, LINE)
+                cv2.drawMarker(view, at, WHITE, cv2.MARKER_CROSS, 20, 2)
         for i in range(3):
             x = 26 + i * 10
             polygon(board, [(x, 53), (x + 6, 53), (x + 16, 27), (x + 10, 27)], GREEN)
         label(board, "OPENSIGHT", 78, 53, WHITE, 0.94, 2)
-        label(board, "/   04", 262, 51, GRAY, 0.63)
+        label(board, "/   05", 262, 51, GRAY, 0.63)
         label(board, "YOLO-WORLD   +   IMM", 380, 50, GRAY, 0.56)
         cv2.rectangle(board, (674, 19), (836, 58), (42, 47, 18), -1)
         label(board, f"{fps:5.1f} FPS" if fps else "STARTING", 690, 46, GREEN, 0.67, 2)
@@ -214,12 +221,14 @@ class Radar:
         label(board, "EST. 3D" if report["plane_support"] else "NO FIT", 190, 655, ICE, 0.75, 2)
         label(board, "CLIP TIME", 341, 606, GRAY, 0.49)
         label(board, f"{report['time_s']:05.2f} s", 341, 655, WHITE, 0.75, 2)
-        stripe = HOT if imminent else GOLD if events else GREEN
+        stripe = HOT if conflict else GOLD if events else GREEN
         cv2.rectangle(board, (497, 584), (840, 671), tuple(int(c * 0.20) for c in stripe), -1)
         cv2.rectangle(board, (497, 584), (501, 671), stripe, -1)
         caption = (
             "PROJECTED CONFLICT"
             if imminent
+            else "MOTION CONFLICT"
+            if conflict
             else events[0]["kind"].upper().replace("_", " ")
             if events
             else "MOTION FORECAST"
@@ -230,11 +239,13 @@ class Radar:
         detail = (
             f"TTC {imminent['ttc']:.2f} s"
             if imminent
+            else "1.1 s window"
+            if conflict
             else "CHECK TRACKS"
             if events
             else "2 s horizon"
             if tracks
-            else "Alerts paused"
+            else "3D paused"
         )
         label(board, detail, 519, 653, WHITE, 0.87, 2)
         label(

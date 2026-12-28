@@ -2,29 +2,44 @@
 
 import json
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
 
 from . import ConformalTracker
-from .alerts import AlertLogic, ImageAdvisory
+from .alerts import COLLISION, AlertLogic, ImageAdvisory
 from .bev_3d import AutoBEV
+from .conflict import LEVELS, ConflictNet, fuse
 from .pipeline import Keyframes
 from .realtime import WORLD_LABELS, WorldDetector
 
 
-def error_bank(fps):
-    rows = json.loads(Path(__file__).with_name("metric_bank.json").read_text())["errors"]
+def error_bank(fps, with_speed=False):
+    rows = json.loads(Path(__file__).with_name("metric_bank.json").read_text())
     grid = np.arange(1, round(2 * fps) + 1) / fps
-    return [np.interp(grid, np.arange(1, 51) / 25, row).tolist() for row in rows]
+    errors = [np.interp(grid, np.arange(1, 51) / 25, row).tolist() for row in rows["errors"]]
+    return (errors, rows["speeds"]) if with_speed else errors
 
 
 class MetricSession:
     def __init__(
-        self, fps, detector=None, depth=None, direction=None, moving=False, calibrated=True
+        self,
+        fps,
+        detector=None,
+        depth=None,
+        direction=None,
+        moving=False,
+        calibrated=True,
+        policy="guarded",
     ):
         if not 1 <= fps <= 120:
             raise ValueError("Require FPS in [1,120]")
+        if policy not in LEVELS:
+            raise ValueError("Unknown collision policy")
+        self.policy = policy
+        self.conflict = None if moving else ConflictNet()
+        self.worker = ThreadPoolExecutor(1, thread_name_prefix="cctv") if self.conflict else None
         self.fps = fps
         self.steps = round(2 * fps)
         self.direction = direction
@@ -32,7 +47,7 @@ class MetricSession:
         self.flow = Keyframes(detector or WorldDetector())
         self.bev = AutoBEV(depth, interval=max(5, round(fps / 5) * 5), moving=moving)
         self.bank = (
-            error_bank(fps)
+            error_bank(fps, with_speed=True)
             if calibrated and tuple(self.flow.detector.labels.values()) == WORLD_LABELS
             else None
         )
@@ -51,12 +66,38 @@ class MetricSession:
             radius=1.0,
             max_missing=max(2, round(0.2 * self.fps)),
         )
-        self.q = self.tracker.calibrate(self.bank, gamma=0.02) if self.bank else None
+        self.q = (
+            self.tracker.calibrate(self.bank[0], gamma=0.02, speeds=self.bank[1])
+            if self.bank
+            else None
+        )
         self.age = {}
         self.pending = {}
         self.used = set()
 
+    def close(self):
+        if self.worker is not None:
+            self.worker.shutdown(wait=True)
+            self.worker = None
+
     def step(self, image, ts):
+        # Both branches read the same frame. Never draw, issue or advance the
+        # history until its score is available. There is no inter-frame backlog.
+        if not self.worker:
+            if self.conflict:
+                raise RuntimeError("Session is closed")
+            return self._step(image, ts, None)
+        due = self.conflict.history.due
+        if due is not None and ts + 1e-6 < due and (self.last_time is None or ts >= self.last_time):
+            return self._step(image, ts, None)
+        pending = self.worker.submit(self.conflict.step, image, ts)
+        try:
+            return self._step(image, ts, pending)
+        finally:
+            if not pending.done():
+                pending.result()
+
+    def _step(self, image, ts, pending):
         if self.last_time is not None and (
             ts < self.last_time or ts - self.last_time > max(0.5, 3 / self.fps)
         ):
@@ -104,8 +145,17 @@ class MetricSession:
                 elif self.age[k] >= round(self.fps):
                     self.pending[k] = (deque(tube), False)
         alerts = self.alerts.step(f, live, self.age, boxes, size, plane)
+        contacts = [a for a in alerts if a["kind"] == COLLISION]
+        motion = pending.result() if pending else []
+        if self.conflict:
+            alerts = fuse(motion, contacts, self.policy) + [
+                a for a in alerts if a["kind"] != COLLISION
+            ]
         return (
             {
+                "collision_policy": self.policy if self.conflict else "dashcam",
+                "motion_peaks": motion,
+                "metric_contacts": contacts,
                 "time_s": round(ts, 5),
                 "frame": self.flow.count - 1,
                 "generation": self.generation,

@@ -1,6 +1,6 @@
-# OpenSight · v0.4.0
+# OpenSight · v0.5.0
 
-![Real highway video with a tilted radar, estimated ground velocities, projected conflict and two-second forecast](assets/demo_preview.gif)
+![Real highway video with radar, estimated ground velocities and two-second forecasts](assets/demo_preview.gif)
 
 **From one camera to an estimated 3D road plane.** OpenSight combines prompt-guided object detection, optical flow and a Rust motion filter. The radar shows projected contact, velocity and the extent of uncertainty. No hand-drawn homography is required.
 
@@ -10,16 +10,22 @@
 
 [Tiếng Việt](docs/vi.md) · [Benchmarks and failures](benchmarks/RESULTS.md) · [Guard](docs/guard.md) · [Rust API](docs/core.md) · [Security](SECURITY.md)
 
-| CPU experiment | Result |
-|---|---|
-| Highway, full 3D pipeline and MP4 | **90.98 FPS** median on Apple M5 Pro |
-| Dense queue, full 1,720 frames | **91.58 FPS** with 73 frames over 16.67 ms |
-| KITTI depth, 10 images | **5.35 m** mean absolute error |
-| UA-DETRAC, projected two-second paths | **351/353** covered, mean end radius **64.16 m** |
-| ACCIDENT, 48 real CCTV clips | **7/48** timely and localized metric warnings, down from 20/48 in the earlier image-space system |
-| Queue, frames with collision warnings | **53/1,720** (3.08%). No independent false-positive labels |
+## What changed in 0.5
 
-**Research preview. Do not use for driving decisions.** The red event in the GIF is a forecast on ordinary traffic. There is no labeled crash in this clip. The depth model assumes a field of view and can misjudge scale. Wide tubes, missed tracks and camera motion limit the usefulness of the forecasts. The crash recall target was missed.
+A supervised motion network locates possible impacts even when the road plane cannot be fitted. The Rust tracker scales its uncertainty by observed speed. The fixed-camera observer has three thresholds, each measured on the same videos. The [evaluation](benchmarks/RESULTS.md) includes raw counts and per-clip results.
+
+| CCTV setting | Crash recall, 64 new clips | All 112 crashes | False alerts, 66 normal clips | False alerts, 739 normal windows |
+|---|---:|---:|---:|---:|
+| guarded (default) | 11/64 | 20.54% | 34.85% | 4.47% |
+| balanced | 24/64 | 43.75% | 93.94% | 54.94% |
+| review (offline) | 48/64 | 75.89% | 96.97% | 89.99% |
+
+A hit requires at least one candidate location inside the labeled impact box during the preceding 1.5 seconds. Up to three peaks can be emitted per update. The full set includes 48 previously used clips. The default improved from 7 to 12 localized hits on these 48 clips. A normal clip or complete 1.5-second window is flagged if it contains any collision alert.
+
+* **72.31 FPS** highway and **74.37 FPS** dense traffic on Apple M5 Pro CPU, median of three MP4 exports with rendering. A 1,720-frame queue ran at 74.33 FPS with 21.88 ms p95 latency. GIF postprocessing brings the short runs below 60 FPS.
+* **341/353** eligible UA-DETRAC paths covered for two seconds (96.60%). Mean final radius fell from 64.16 to 31.35 estimated metres. One recording fell below 95% coverage. These projected measurements do not establish lane accuracy.
+
+**Research only. Do not use for driving decisions.** High sensitivity produces frequent false alerts. No tested policy met both the crash recall and false alarm goals. The preview is ordinary highway footage. Monocular scale errors, missed vehicles and wide forecasts limit localization.
 
 ## Run the radar
 
@@ -46,6 +52,8 @@ opensight guard --source 0 --show
 opensight guard --source env:CAMERA_URL --webhook-env ALERT_URL --jsonl runs/live.jsonl
 ```
 
+For offline inspection, `opensight guard --source traffic.mp4 --policy review --jsonl candidates.jsonl` records high-sensitivity estimates. The default `guarded` policy misses many impacts. See [training and limitations](docs/conflict.md).
+
 Use a private environment variable for RTSP credentials. The optional webhook posts alert metadata only. The terminal bell depends on local settings. Use `--direction 0 1` only when the allowed traffic direction is forward. [Guard thresholds and limitations](docs/guard.md) cover camera-relative motion, cut-ins, wrong-way travel, projected contact and unexpected objects.
 
 ## Change the vocabulary
@@ -58,7 +66,7 @@ python examples/demo_video.py --backend metric --input street.mp4 --output local
 python -m opensight.realtime --world
 ```
 
-Open vocabulary does not imply reliable detection of arbitrary hazards. The model still needs suitable prompts. Erratic behavior is a motion problem and has no dedicated classifier here. [Depth Anything V2 Metric Outdoor Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Metric-Outdoor-Small-hf), [YOLO-World](https://docs.ultralytics.com/models/yolo-world/) and [CLIP](https://huggingface.co/timm/vit_base_patch32_clip_224.openai) have separate terms. Review [Ultralytics licensing](https://www.ultralytics.com/license). Weights are stored under `OPENSIGHT_CACHE` and excluded from Git.
+Open vocabulary does not imply reliable detection of arbitrary hazards. The model still needs suitable prompts. Erratic behavior is a motion problem and has no dedicated classifier here. [Depth Anything V2 Metric Outdoor Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Metric-Outdoor-Small-hf), [YOLO-World](https://docs.ultralytics.com/models/yolo-world/) and [CLIP](https://huggingface.co/timm/vit_base_patch32_clip_224.openai) have separate terms. Review [Ultralytics licensing](https://www.ultralytics.com/license). Upstream weights stay under `OPENSIGHT_CACHE`. The small motion network trained for OpenSight ships in the package.
 
 ## Earlier image and road-plane modes
 

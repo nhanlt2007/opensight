@@ -23,6 +23,7 @@ def main(root, cal, dest):
     detector = WorldDetector()
     records = []
     errors = []
+    speeds = []
     cv2.setNumThreads(2)
     for seq, start, end in CAL if cal else TEST:
         folder = next(f for f in root.glob(f"detrac_{seq}_*") if f.is_dir())
@@ -66,6 +67,7 @@ def main(root, cal, dest):
                 record = {"scene": folder.name, "frame": i, "identity": truth}
                 if cal:
                     errors.append(distance.round(6).tolist())
+                    speeds.append(round(float(np.hypot(*state[3:5])), 6))
                 else:
                     radii = np.array([p[2] for p in tube])
                     record.update(
@@ -103,6 +105,7 @@ def main(root, cal, dest):
                     "source": "UA-DETRAC, YOLO-World LK5, Metric Outdoor S, 25 Hz",
                     "paths": records,
                     "errors": errors,
+                    "speeds": speeds,
                 },
                 separators=(",", ":"),
             )

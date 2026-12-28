@@ -95,10 +95,25 @@ impl ConformalTracker {
         self.0.reset();
     }
     /// Each row contains Euclidean errors at steps 1..H for ONE held-out path.
-    #[pyo3(signature=(errors, *, gamma=None))]
-    fn calibrate(&mut self, errors: Vec<Vec<f64>>, gamma: Option<f64>) -> PyResult<f64> {
+    #[pyo3(signature=(errors, *, gamma=None,speeds=None))]
+    fn calibrate(
+        &mut self,
+        errors: Vec<Vec<f64>>,
+        gamma: Option<f64>,
+        speeds: Option<Vec<f64>>,
+    ) -> PyResult<f64> {
+        if let Some(v) = &speeds {
+            if !self.0.metric
+                || v.len() != errors.len()
+                || v.iter().any(|s| !s.is_finite() || *s < 0.)
+            {
+                return Err(PyValueError::new_err(
+                    "metric calibration expects one finite nonnegative speed per trajectory",
+                ));
+            }
+        }
         let mut scores = Vec::with_capacity(errors.len());
-        for path in errors {
+        for (idx, path) in errors.into_iter().enumerate() {
             if path.len() != self.0.steps || path.iter().any(|x| !x.is_finite() || *x < 0.) {
                 return Err(PyValueError::new_err(
                     "expected H finite nonnegative errors per trajectory",
@@ -107,7 +122,13 @@ impl ConformalTracker {
             scores.push(
                 path.iter()
                     .enumerate()
-                    .map(|(i, e)| e / (1. + ((i + 1) as f64 * self.0.dt).powi(2)))
+                    .map(|(i, e)| {
+                        let t = (i + 1) as f64 * self.0.dt;
+                        let scale = speeds
+                            .as_ref()
+                            .map_or(1. + t * t, |v| tracker::metric_scale(v[idx], t));
+                        e / scale
+                    })
                     .fold(0., f64::max),
             );
         }
@@ -121,6 +142,7 @@ impl ConformalTracker {
                 None,
             )
         };
+        self.0.normalized = speeds.is_some();
         self.0.adaptive = adaptive;
         self.0.q = Some(q);
         Ok(q)

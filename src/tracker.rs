@@ -104,6 +104,12 @@ impl Track {
     }
 }
 
+/// A fixed observation floor plus a speed-dependent linear growth envelope.
+/// This same scale is used at calibration and issue time.
+pub fn metric_scale(speed: f64, t: f64) -> f64 {
+    (0.35 + t) * (1. + speed.min(60.) / 12.)
+}
+
 pub fn quantile(mut scores: Vec<f64>, alpha: f64) -> Result<f64, &'static str> {
     if scores.iter().any(|s| !s.is_finite() || *s < 0.) || !(alpha > 0. && alpha < 1.) {
         return Err("expected finite nonnegative scores and 0 < alpha < 1");
@@ -201,6 +207,7 @@ pub struct Engine {
     pub q: Option<f64>,
     pub velocity_only: bool,
     pub metric: bool,
+    pub normalized: bool,
     gate: f64,
     radius: f64,
     max_missing: usize,
@@ -235,6 +242,7 @@ impl Engine {
             adaptive: None,
             velocity_only: false,
             metric: false,
+            normalized: false,
             gate,
             radius,
             max_missing,
@@ -347,7 +355,14 @@ impl Engine {
         self.next_id = next;
         let forecast = |tr: &Track| {
             if let Some(b) = &tr.bank {
-                return b.forecast(&self.tracks, tr.id, self.steps, self.dt, self.q);
+                return b.forecast(
+                    &self.tracks,
+                    tr.id,
+                    self.steps,
+                    self.dt,
+                    self.q,
+                    self.normalized,
+                );
             }
             (1..=self.steps)
                 .map(|i| {

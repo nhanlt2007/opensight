@@ -1,1 +1,1 @@
-{"clip": "queue", "frames": 1720, "ground": 1720, "warning_frames": 53, "advisory_frames": 278}
+{"clip": "queue", "frames": 1720, "ground": 1720, "warning_frames": 0, "advisory_frames": 278, "guarded_frames": 0, "guarded_events": 0, "balanced_frames": 10, "balanced_events": 10, "review_frames": 335, "review_events": 595}

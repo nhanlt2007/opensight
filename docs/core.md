@@ -52,3 +52,23 @@ Coordinates are lateral X and forward Z, both in estimated metres. The shared se
 The forecast blends three open-loop rollouts at current posterior weights. Nearby moving actors get bounded, exponentially decaying repulsion from neighbors projected at constant velocity. This is an interaction heuristic. It can deflect the prediction away from a real collision. Swept contact follows the resulting curved paths and includes contact between samples. For metric tracks Rust checks the full time range instead of using the constant-acceleration pruning bound.
 
 The metric calibration uses the same base path score as the split procedure. The issued radius is multiplied by 1 + s × min(t, 1), where s is the smaller of 1 and acceleration magnitude divided by 6 plus 1.5 times absolute yaw rate. The additional term is a conservative modeling choice. The bounded delayed update compares later matched positions to the actual issued radii. It never observes future human annotations at runtime. The camera-level bank is shared by all maneuvers. Small or poorly represented groups have no conditional coverage guarantee.
+
+## Speed-normalized path scores in 0.5
+
+The camera session supplies one observed speed per calibration trajectory. For speed v at issue time and horizon t in seconds, Rust uses the positive scale
+
+    g(v,t) = (0.35 + t) × (1 + min(v,60)/12)
+    score = max_t error(t) / g(v,t)
+    radius(t) = q × g(v,t) × (1 + 0.12 × s × min(t,1))
+
+The constant floor allows initial position error. Speed modulates linear growth. The bounded maneuver term retains a margin for braking and turning. The same scale is used when scoring the calibration bank and issuing forecasts. Supplying invalid speeds leaves the previous calibration intact. The previous multiplier is retained when callers omit the speeds keyword. The delayed feedback, tolerance rank and track eligibility rules are unchanged.
+
+```python
+from opensight import ConformalTracker
+from opensight.metric import error_bank
+core = ConformalTracker.metric(dt=0.04, steps=50)
+paths, speeds = error_bank(25, with_speed=True)
+q = core.calibrate(paths, gamma=0.02, speeds=speeds)
+```
+
+This changes the uncertainty estimate only. Check the [paired replay](../benchmarks/RESULTS.md) before applying a bank to a different camera. An interval containing a large share of trajectories can still span several lanes.

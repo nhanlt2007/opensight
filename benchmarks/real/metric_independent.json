@@ -1,1 +1,1 @@
-{"clip": "independent", "frames": 1820, "ground": 1595, "warning_frames": 24, "advisory_frames": 396}
+{"clip": "independent", "frames": 1820, "ground": 1595, "warning_frames": 28, "advisory_frames": 396, "guarded_frames": 28, "guarded_events": 28, "balanced_frames": 194, "balanced_events": 227, "review_frames": 580, "review_events": 872}

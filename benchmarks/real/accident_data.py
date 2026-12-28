@@ -45,7 +45,7 @@ def selection(root):
     return result
 
 
-def download(root):
+def download(root, extended=False):
     root.mkdir(exist_ok=True, parents=True)
     if not (root / "metadata-real.csv").exists():
         r = requests.get(BASE + "metadata-real.csv", timeout=45)
@@ -73,12 +73,20 @@ def download(root):
                     raise
                 time.sleep(2**attempt)
 
+    if extended:
+        from .cohort import cohorts
+
+        clips = [r for group in cohorts(root) for r in group]
+    else:
+        clips = selection(root)
     with ThreadPoolExecutor(3) as pool:
-        list(pool.map(get, selection(root)))
-    print("12 development + 48 test clips ready")
+        list(pool.map(get, clips))
+    print(f"{len(clips)} clips ready")
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("root", type=Path)
-    download(p.parse_args().root)
+    p.add_argument("--extended", action="store_true")
+    args = p.parse_args()
+    download(args.root, args.extended)

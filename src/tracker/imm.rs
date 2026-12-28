@@ -166,6 +166,7 @@ impl Bank {
         steps: usize,
         dt: f64,
         q: Option<f64>,
+        normalized: bool,
     ) -> Tube {
         let mut states: [V; 3] = from_fn(|i| self.models[i].state);
         let mean = self.mean();
@@ -216,7 +217,14 @@ impl Bank {
                 (
                     pos[0],
                     pos[1],
-                    q.map(|v| v * (1. + t * t) * (1. + severity * t.min(1.))),
+                    q.map(|v| {
+                        if normalized {
+                            let scale = super::metric_scale(mean[2].hypot(mean[3]), t);
+                            v * scale * (1. + 0.12 * severity * t.min(1.))
+                        } else {
+                            v * (1. + t * t) * (1. + severity * t.min(1.))
+                        }
+                    }),
                 )
             })
             .collect()
@@ -240,7 +248,7 @@ mod tests {
         assert!((turn.weights.iter().sum::<f64>() - 1.).abs() < 1e-9);
         assert!(turn.mean()[6] > 0.2);
         assert!(brake.mean()[4] < -1.);
-        let path = turn.forecast(&[], 1, 50, 0.04, Some(1.));
+        let path = turn.forecast(&[], 1, 50, 0.04, Some(1.), false);
         assert!(path[49].2 > Some(6.));
         assert!(path[49].0 < path[0].0);
     }
@@ -251,6 +259,6 @@ mod tests {
             m.state[3] = 3.;
         }
         let neighbor = Track::new(2, (1., 3.));
-        assert!(b.forecast(&[neighbor], 1, 50, 0.04, None)[49].0 < -0.05);
+        assert!(b.forecast(&[neighbor], 1, 50, 0.04, None, false)[49].0 < -0.05);
     }
 }

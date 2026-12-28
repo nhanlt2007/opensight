@@ -1,73 +1,90 @@
-# OpenSight 0.4.0 · CPU radar evaluation
+# OpenSight v0.5.0 · Fixed-camera evaluation
 
-[Earlier image rules](RESULTS-0.3.md) · [Real crash outcomes](real/metric_crashes.csv) · [Path diagnostics](real/metric_paths.csv) · [Guard behavior](../docs/guard.md)
+[Previous release](RESULTS-0.4.md) · [Model and training](../docs/conflict.md) · [Guard behavior](../docs/guard.md) · [Recompute the tables](real/report.py)
 
-## Outcome
+**No single threshold achieved both >70% timely localized crash recall and <5% false alerts.** The sensitive setting produced possible locations in almost all ordinary footage. The default reduces the number of alarms at a substantial cost in missed crashes. These are research results for fixed cameras. No dashcam safety claim follows.
 
-| Target | Observed | Interpretation |
-|---|---:|---|
-| Over 60 processed FPS | 90.98 highway, 88.51 queue | Passed on this CPU. Frame deadlines can be missed. |
-| At least 95% two-second path coverage | 351/353 (99.43%) | Passed on eligible projected paths. Mean final radius 64.16 m. |
-| Over 70% timely, localized crash recall | 7/48 (14.58%) | Failed. The previous screen-space method hit 20/48. |
-| Under 5% false alarms | 53/1,720 queue frames with warnings (3.08%) | Unverified. A warning-frame fraction is not a false alarm rate. |
+## One row per operating point
 
-## Throughput
-
-Apple M5 Pro, macOS arm64, Python 3.13.14, OpenCV 5.1.0, ONNX Runtime 1.32.0 CPU provider, four inference threads and two OpenCV threads. No GPU or cached detections. YOLOv8s-WorldV2 runs at 384×224 every five frames. Depth Anything V2 Metric Outdoor Small runs at 392×224 approximately once per second, with faster retry on failed fits. Both graphs run synchronously. The stream includes optical flow, both trackers, guard rules, rendering and H.264 flush. It excludes model initialization, downloads and GIF postprocessing. Percentiles stop at the encoder write.
-
-| Input | Stream FPS per run | Median p50 / p95 ms | Median FPS with GIF |
-|---|---|---:|---:|
-| MVI_40191, 200 frames | 88.01, 90.98, 91.27 | 7.51 / 15.56 | 64.59 |
-| MVI_40871, 200 frames | 88.51, 88.48, 90.16 | 7.83 / 15.72 | 61.58 |
-| MVI_40871, 1,720 frames | 91.58 | 7.85 / 15.98 | omitted |
-
-The long run had 344 detector keyframes, 19 peak IDs, 73 frames over 16.67 ms and a maximum of 106.96 ms. The short queue had no metric collision warnings. The highway preview had 12 warning frames. The GIF does not demonstrate a confirmed crash. The sparse vision stage alone measured 278.55 and 293.74 FPS on the short clips. Those numbers exclude depth, tracking and rendering.
-
-## Geometry and coverage
-
-We evaluated the depth graph on every hundredth lexically sorted validation image of the [KITTI depth selection](https://www.cvlibs.net/datasets/kitti/eval_depth.php?benchmark=depth_prediction), starting at zero. The ten corresponding 16-bit maps were divided by 256. Over 813,013 valid reference pixels at 1–75 m, MAE was **5.346 m** and mean absolute relative error was **0.3593**. Eight frames passed the ground fit. The input is resized to a fixed aspect ratio. This ten-image diagnostic measures depth, not overall 3D reconstruction error.
-
-The fit masks detections and regresses inverse depth on normalized camera rays. A robust relative-error fit covers a broad image region. If it fails, a lower-region absolute inverse-depth fit is attempted. Implausible height, roll, spatial extent or residual support suppresses the projection. A fixed 70° field of view is assumed. Static cameras retain the initial accepted plane until it fails a consistency check. A projected footpoint is the visible box bottom midpoint. Clipped feet and rays beyond the accepted range are rejected.
-
-We used 174 separate calibration identities from UA-DETRAC, 121 from MVI_40191 frames 201–1450, 52 from MVI_40201, zero from MVI_40211 and one from MVI_40212. Earlier IDs are excluded from later intervals. Each eligible vehicle contributes its first cutoff after 25 continuous observations with a one-to-one match at IoU ≥0.5 and 50 future annotations whose footpoints project through the issuing plane. Detections and sparse flow run directly on the original JPEGs. Missed or unprojectable objects are excluded. The coverage criterion requires every sampled error in the next two seconds to fit.
-
-| Evaluation | Covered | ADE | FDE | Mean final radius |
-|---|---:|---:|---:|---:|
-| MVI_40191, 1601–2495 | 106/106 | 3.39 | 8.15 | 58.44 |
-| MVI_40192, 1–2195 | 192/193 | 4.63 | 12.34 | 63.67 |
-| MVI_40204, 1–1225 | 52/53 | 6.53 | 14.23 | 77.38 |
-| MVI_40213, 1–1790 | 1/1 | 3.23 | 6.59 | 65.29 |
-| Total | 351/353 | 4.54 | 11.35 | 64.16 |
-
-All distances are estimated metres from a shared projection of the forecasts and annotated 2D boxes. Common scale error can cancel. The tubes are often too broad to separate lanes. A high coverage fraction here does not validate metric accuracy or narrow uncertainty. ACI uses delayed tracker outcomes as proxies. Non-stationary traffic, two-wheelers and new camera sites have no guaranteed coverage. See the [motion equations and assumptions](../docs/core.md).
-
-## CCTV crash replay
-
-Same 48 real [ACCIDENT](https://accidentbench.github.io/) test clips as v0.3.0, selected by [pinned metadata](real/accident_data.py) from [Kaggle](https://www.kaggle.com/datasets/picekl/accident). The cohort has been reused, including during development, and is not an untouched external test. We processed from frame zero, excluding the impact frame, and checked each labeled frame timestamp within 50 ms. A clip counts once if an alert occurred in the preceding 1.5 seconds and its estimated contact midpoint was inside the impact box. Projected body contact uses a height offset. Pair identity is unverified. The early control window spans 4.5–3 s before impact. Invalid ground leaves the clip in the denominator.
-
-| Type | Clips | Early metric | Timely metric | Timely and localized | Localized 2D advisory |
+| Policy | 48 reused crashes | 64 additional crashes | All 112 | Normal clips with a warning | Normal 1.5 s windows with a warning |
 |---|---:|---:|---:|---:|---:|
-| Head-on | 12 | 1 | 2 | 2 | 3 |
-| Rear-end | 12 | 1 | 4 | 2 | 4 |
-| Sideswipe | 12 | 1 | 1 | 1 | 5 |
-| T-bone | 12 | 1 | 3 | 2 | 2 |
-| Total | 48 | 4 | 10 | 7 | 14 |
+| guarded (default) | 12/48 | 11/64 | 20.54% | 23/66 (34.85%) | 33/739 (4.47%) |
+| balanced | 25/48 | 24/64 | 43.75% | 62/66 (93.94%) | 406/739 (54.94%) |
+| review | 37/48 | 48/64 | 75.89% | 64/66 (96.97%) | 665/739 (89.99%) |
 
-The seven localized metric hits had a median earliest lead of 1.067 s. Ground estimates were available for 7,828 of 10,236 pre-impact frames. The separate image advisory had 14 early control hits. The two channels overlap. They are not additive. Real-world lead-time, actuator latency and crash probability have not been validated.
+Every row uses the identical video streams, heatmaps, motion history and geometric evidence. Thresholds and scoring rules were fixed before the additional 64 crashes and 66 normal clips were evaluated. The original 48 have informed development, including scale selection. The original 0.4 metric rule localized [7/48](real/v04_crashes.csv). The new warning includes image-only motion evidence, so the increase to 12/48 is a system-level comparison. The sensitive mode should be used only for offline inspection.
 
-The [initial version](real/initial_metric_crashes.csv) also hit 7/48. It issued collision warnings in [247 queue frames](real/initial_metric_queue.json). After observing stationary-depth jitter we required box motion and added the second plane fit. The [same queue](real/metric_queue.json) then triggered in 53 frames. This is an in-development comparison. The [separate MVI_40991 recording](real/metric_independent.json) had 24 warnings in 1,820 frames with 1,595 ground-valid frames. Neither clip has independent negative-event labels. The 2D advisory remained frequent and is excluded from acoustic alerts.
+### Crash protocol
+
+The [ACCIDENT](https://accidentbench.github.io/) clips come from the [pinned metadata and selection](real/cohort.py) on [Kaggle](https://www.kaggle.com/datasets/picekl/accident). The [original group](real/metric_crashes.csv) contains 12 per crash type, and the [replication group](real/transfer.csv) contains 16 per type. The latter requires at least six seconds of pre-impact video and excludes original sources. Ground estimates were available on 7,828/10,236 and 9,852/11,241 pre-impact frames respectively. All clips remain in the denominators.
+
+Replay begins at frame zero. The observer is never given impact time, location or future frames. The evaluator checks the annotated timestamp within 50 ms and never sends the impact frame to the observer. One hit requires at least one raw collision warning in (0, 1.5] seconds before impact with its point inside the annotated impact rectangle. Up to three peaks per motion update are possible. This is a permissive any-hit test. It does not verify participant identity, require that the first warning is correct or count a webhook as delivered. Warnings can be repeated. Especially in review mode, many opportunities for a chance match inflate this measure.
+
+| Crash type | guarded hits | balanced hits | review hits |
+|---|---:|---:|---:|
+| Head-on | 11/28 | 21/28 | 25/28 |
+| Rear-end | 1/28 | 5/28 | 16/28 |
+| Sideswipe | 3/28 | 9/28 | 19/28 |
+| T-bone | 8/28 | 14/28 | 25/28 |
+
+| Policy | Earliest correct lead ≥0.5 s | Early control hits | Median earliest correct lead on 64, hits only | All candidate warnings on 112 |
+|---|---:|---:|---:|---:|
+| guarded | 13/112 | 4/112 | 0.533 s | 199 |
+| balanced | 37/112 | 34/112 | 0.746 s | 1,453 |
+| review | 72/112 | 109/112 | 1.092 s | 15,371 |
+
+An early control hit is a warning 3 to 4.5 seconds before the labeled crash. These controls can already contain unusual motion. The normal clips below are a separate test. On the additional 64 clips, the 95% Wilson interval for review recall is 63.18–83.99%. The lower bound is below 70%. Intervals assume independent trials and are descriptive where footage is correlated.
+
+### False alerts on labeled normal traffic
+
+We replayed all 66 category A videos from [Roundabout-TAU](https://huggingface.co/datasets/yl4300/Roundabout-TAU/tree/489ae6e697cc7423b9c7fc53348e6bb4ae693536). We counted **any** imminent collision alert as a false positive on a normal clip, including its final partial window. Separately, we partitioned each clip from time zero into complete, non-overlapping 1.5 second windows. We checked the full decoded frame count for every video. No clips were excluded. [Per-video counts](real/normal.csv) include all 26,219 frames. Other alerts such as cut-ins have different targets and are excluded.
+
+At the default threshold, 107/26,219 frames (0.41%) contained a collision warning. That modest frame fraction still affected 23 of 66 videos. The 95% Wilson interval for the affected clip fraction is 24.48–46.89%. Repeated windows from the same camera are correlated. The clip labels cover roundabouts, not all queue environments.
+
+The two UA-DETRAC queue recordings lack independent incident labels. The [first](real/metric_queue.json) had 0/1,720 default warning frames versus 53 previously. The [second](real/metric_independent.json) had 28/1,820 versus 24 previously. These are warning counts only.
+
+## Two-second uncertainty
+
+We preserved the [174 calibration identities](../python/opensight/metric_bank.json) and paired each [baseline path](real/v04_paths.csv) to the [new forecast](real/metric_paths.csv) by scene, issuing frame and identity. Centers and average and final displacement errors are unchanged. The speed-normalized path score and bounded maneuver margin are documented in [the Rust API](../docs/core.md). The mean final radius shrank **51.1%**, from 64.164 to 31.354 estimated metres.
+
+| UA-DETRAC | v0.4 covered | v0.5 covered | v0.5 mean final radius |
+|---|---:|---:|---:|
+| MVI_40191 | 106/106 | 105/106 | 24.48 m |
+| MVI_40192 | 192/193 | 182/193 | 32.88 m |
+| MVI_40204 | 52/53 | 53/53 | 39.71 m |
+| MVI_40213 | 1/1 | 1/1 | 21.82 m |
+| Total | 351/353 | 341/353 (96.60%) | 31.35 m |
+
+The path must fit at all 50 future steps after 25 continuous observations and a one-to-one IoU ≥0.5 match. Each identity contributes at most once. Missing or unprojectable objects are excluded. The same estimated plane projects both predictions and future annotated footpoints. Scale error can cancel. The projection still assumes 70° field of view. The earlier [10-image depth check](RESULTS-0.4.md) measured 5.346 m MAE and has not been repeated. The radius can span several lanes. MVI_40192 is below 95%, and the overall Wilson interval is 94.15–98.04%. There is no guarantee for new cameras.
+
+## CPU throughput
+
+Apple M5 Pro, macOS arm64, Python 3.13.14, OpenCV 5.1.0, ONNX Runtime CPU. Full MP4 stream includes decoding, YOLO-World every five frames, Lucas–Kanade propagation, metric depth, Rust IMM, ACI, two-scale motion network, policy, HUD, H.264 encoding and flush. Initialization and model downloads are excluded. The detector/depth and motion branches overlap on the same frame. There is no look-ahead. Percentiles stop at each encoder write. The separate GIF column includes postprocessing.
+
+| Recording | MP4 FPS runs | Median FPS | Median p50 / p95 ms | Median incl. GIF |
+|---|---|---:|---:|---:|
+| Highway, 200 frames | 72.80, 72.31, 62.80 | 72.31 | 8.59 / 20.33 | 53.95 |
+| Queue, 200 frames | 74.37, 75.13, 67.23 | 74.37 | 8.20 / 18.92 | 54.21 |
+| Queue, 1,720 frames | 74.33 | 74.33 | 8.40 / 21.88 | omitted |
+
+The long run had 488 frames over 16.67 ms, a 108.56 ms maximum and 19 peak IDs. Mean throughput exceeds 60 FPS on this machine. Frame deadlines and GIF generation do not meet that target. There were no collision alerts on the two short clips in the default mode. Playback is 25 Hz for video and 30 Hz for the six-second GIF.
 
 ## Reproduce
 
-Prepare the models as in the [quickstart](../README.md). Extract the pinned [UA-DETRAC training set](https://huggingface.co/datasets/abhineet123/ua_detrac/tree/72045f434a646e6dc9b04e251a4108705cdfa5bf) with numbered JPEGs and annotations under data/ua. Use all ordered images of folders 44 and 48 encoded with OpenCV mp4v at 960×540 and 25 Hz for the two controls. The ACCIDENT download includes real crash footage. Keep it out of Git.
+Use the [quickstart](../README.md) first. See [dataset layout and queue encoding](RESULTS-0.4.md#reproduce) and [model training](../docs/conflict.md). Commands below include real crash footage and normal video downloads. Do not commit raw footage.
 
 ```sh
-python -m benchmarks.real.depth data/depth_selection/val_selection_cropped
-python -m benchmarks.real.metric_paths data/ua python/opensight/metric_bank.json --calibrate
+python -m benchmarks.real.report
+python -m benchmarks.real.accident_data data/accident --extended
+python -m benchmarks.real.guard_eval data/accident original.csv
+python -m benchmarks.real.guard_eval data/accident transfer.csv --cohort transfer
+python -m benchmarks.real.normal data/normal
+python -m benchmarks.real.normal_eval data/normal normal.csv
+python -m benchmarks.real.metric_paths data/ua calibration.json --calibrate
 python -m benchmarks.real.metric_paths data/ua paths.csv
-python -m benchmarks.real.accident_data data/accident
-python -m benchmarks.real.guard_eval data/accident crashes.csv
 python -m benchmarks.real.guard_eval data/queue.mp4 queue.json --queue
 python -m benchmarks.real.guard_eval data/independent.mp4 independent.json --queue
+python examples/demo_video.py --backend metric
+python examples/demo_video.py --backend metric --dense --output queue.mp4 --gif queue.gif
 python examples/demo_video.py --backend metric --input data/queue.mp4 --no-gif --output full.mp4
 ```
