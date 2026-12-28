@@ -9,6 +9,7 @@ import numpy as np
 
 from . import ConformalTracker
 from .alerts import COLLISION, AlertLogic, ImageAdvisory
+from .approach import LocalEvidence, combine, verify_visibility
 from .bev_3d import AutoBEV
 from .conflict import LEVELS, ConflictNet, fuse
 from .longitudinal import Longitudinal, associate
@@ -40,6 +41,9 @@ class MetricSession:
         legacy=False,
         trial=False,
         participants=True,
+        legacy_pairs=False,
+        visibility_check=True,
+        protect_pairs=True,
     ):
         if not 1 <= fps <= 120:
             raise ValueError("Require FPS in [1,120]")
@@ -69,8 +73,13 @@ class MetricSession:
         self.moving = moving
         self.flow = Keyframes(detector or WorldDetector())
         self.participants = (
-            Participants(self.flow.detector) if self.rear and participants and not trial else None
+            Participants(self.flow.detector, enhanced=not legacy_pairs)
+            if self.rear and participants and not trial
+            else None
         )
+        self.protect_pairs = protect_pairs
+        self.visibility_check = visibility_check
+        self.local = LocalEvidence() if self.participants and not legacy_pairs else None
         self.bev = AutoBEV(depth, interval=max(5, round(fps / 5) * 5), moving=moving)
         self.bank = (
             error_bank(fps, with_speed=True)
@@ -200,7 +209,23 @@ class MetricSession:
                 pending is not None,
                 self.social.motion_threshold,
             )
-            if event:
+            if self.local:
+                if pending is not None:
+                    level, measurements = self.local.measure(ts, motion, self.conflict)
+                    details.update(background_activity=level, approaches=measurements)
+                    alerts = combine(
+                        alerts,
+                        details,
+                        level,
+                        measurements,
+                        self.social.motion_threshold,
+                        protect_pairs=self.protect_pairs,
+                    )
+                    if self.visibility_check:
+                        alerts, details["visibility_rejections"] = verify_visibility(
+                            alerts, details["image_tracks"], self.conflict.history.prev
+                        )
+            elif event:
                 alerts.insert(0, event)
         return (
             {

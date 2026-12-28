@@ -117,6 +117,9 @@ def main(argv=None):
         action="store_true",
         help="Disable image pair verification (v0.7 guarded)",
     )
+    g.add_argument(
+        "--legacy-pairs", action="store_true", help="Reproduce v0.8 participant decisions"
+    )
     g.add_argument("--fps", type=float, help="Override nominal frame rate")
     g.add_argument("--record", type=Path, help="Save HUD as MP4")
     a = p.parse_args(argv)
@@ -130,6 +133,10 @@ def main(argv=None):
         )
     except (ValueError, TypeError, OSError) as exc:
         p.error(str(exc))
+    if a.legacy_pairs and (
+        a.no_participants or a.dashcam or a.context or not social.enabled or a.policy != "guarded"
+    ):
+        p.error("--legacy-pairs requires fixed-camera guarded with social and participants enabled")
     if a.context and (a.dashcam or not social.enabled or a.policy != "guarded"):
         p.error("--context requires fixed-camera guarded with social enabled")
     if a.dashcam and a.policy != "guarded":
@@ -168,6 +175,7 @@ def main(argv=None):
             social=social,
             context=a.context,
             participants=not a.no_participants,
+            legacy_pairs=a.legacy_pairs,
         )
         notifier = Notifications(url, a.bell)
         for path in targets:

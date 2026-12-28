@@ -1,0 +1,17 @@
+clip,guarded,anchor,compatible_ids,anchor_boxes,window_frames,max_visible,in_box_peaks,proposals,localized,alarms,best_local_rank
+YmswRbkR2YA_00,no_proposal,no_two_boxes,,3,23,6,8,0,0,0,
+K0RZlWi2qhA_00,unconfirmed,,,7,22,9,0,21,3,0,-1.4569918279303622
+ACcnz_yNp6Q_00,unconfirmed,no_two_boxes,,10,37,14,2,36,6,0,-0.4009789604747849
+russia20_00,outside,,,3,39,3,9,6,0,0,
+Dum9n19ZHYk_00,outside,,,5,22,8,0,4,0,0,
+s80RaghtMRk_01,no_proposal,no_two_boxes,,2,32,3,15,0,0,0,
+Tk2ebvISDlk_00,no_proposal,no_two_boxes,,2,12,4,1,0,0,0,
+7jr-TzLKTrU_00,outside,,,3,45,6,0,5,0,0,
+fy1ZkNZQhWA_03,unconfirmed,no_two_boxes,,5,22,9,0,16,1,0,0.3501594962601652
+IQDkEcJP3rw_00,no_proposal,no_two_boxes,,7,37,8,0,0,0,0,
+YWFPaOR1CZc_00,no_proposal,,,0,20,0,22,0,0,0,
+hdyWKrR5uCk_00,unconfirmed,not_confirmed,3 8,8,37,11,0,22,5,0,-1.1693143898062033
+TY8UXgpfBzU_00,outside,,,10,12,11,0,11,0,0,
+sRM9RLRUYjI_00,unconfirmed,no_two_boxes,,5,22,8,0,32,2,0,-0.014717234363044313
+hN69Cb16naw_00,hit,no_two_boxes,,3,45,4,9,1,0,0,
+jF_WIm0oxLc_00,unconfirmed,not_confirmed,7 2,9,22,9,0,32,7,0,1.7331993364203062

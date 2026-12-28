@@ -71,6 +71,13 @@ class CpuDetector:
         self.threshold = 0.25
 
     def __call__(self, frame):
+        return self._detect(frame, self.threshold)
+
+    def detail(self, frame):
+        """Local crop only. Never lower the threshold of the full-frame model."""
+        return self._detect(frame, max(0.08, 0.65 * self.threshold))
+
+    def _detect(self, frame, threshold):
         import cv2
 
         h, w = frame.shape[:2]
@@ -90,7 +97,7 @@ class CpuDetector:
             )
         blob = cv2.dnn.blobFromImage(im, 1 / 255, swapRB=True)
         out = self.net.run(None, {self.name: blob})[0][0]
-        return decode(out, w, h, nw, nh, x, y, self.labels, self.threshold)
+        return decode(out, w, h, nw, nh, x, y, self.labels, threshold)
 
 
 def decode(out, w, h, nw, nh, x, y, classes=LABELS, threshold=0.25):

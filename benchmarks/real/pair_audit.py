@@ -14,9 +14,9 @@ from .accident_data import selection
 from .pair_report import ROOT, match, rows
 
 
-def audit(path, detector, depth, label, anchor, prior):
+def audit(path, detector, depth, label, anchor, prior, *, release=False):
     cap = cv2.VideoCapture(str(path))
-    session = MetricSession(cap.get(5), detector, depth)
+    session = MetricSession(cap.get(5), detector, depth, legacy_pairs=not release)
     window = []
     boxes = {}
     try:
@@ -95,17 +95,20 @@ def main(args):
     cv2.setNumThreads(1)
     selection(args.crash)
     labels = {Path(r["path"]).stem: r for r in rows(args.crash / "metadata-real.csv")}
+    root = ROOT.parent / "v09/check" if args.check else ROOT
     stats = {r["clip"]: r for r in rows(args.output / "fresh.csv")}
-    hashes = {Path(r["name"]).stem: r["sha256"] for r in rows(ROOT / "manifest.csv")}
+    hashes = {Path(r["name"]).stem: r["sha256"] for r in rows(root / "manifest.csv")}
     detector = WorldDetector()
     depth = MetricDepth()
     with (args.output / "audit.csv").open("w") as f:
-        for i, anchor in enumerate(rows(ROOT / "anchors.csv")):
+        for i, anchor in enumerate(rows(root / "anchors.csv")):
             name = anchor["clip"]
             path = args.new / "unseen" / (name + ".mp4")
             if hashlib.sha256(path.read_bytes()).hexdigest() != hashes[name]:
                 raise ValueError(path)
-            item = audit(path, detector, depth, labels[name], anchor, stats[name])
+            item = audit(
+                path, detector, depth, labels[name], anchor, stats[name], release=args.check
+            )
             if not i:
                 writer = csv.DictWriter(f, fieldnames=list(item), lineterminator="\n")
                 writer.writeheader()
@@ -117,4 +120,5 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     for key in ("crash", "new", "output"):
         p.add_argument(key, type=Path)
+    p.add_argument("--check", action="store_true", help="Audit the v0.9 release set")
     main(p.parse_args())

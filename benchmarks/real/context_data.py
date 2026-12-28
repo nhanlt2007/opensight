@@ -24,7 +24,14 @@ SOURCES = {
     + "landrykezebou/hwid12-highway-incidents-detection-dataset/Video-Accident-Dataset%2Fnegative_samples%2F",
     "external": KAGGLE + "haradibots/accident-dataset-videos/output%2Fno_incident%2F",
 }
-FOLDERS = {"control": "unseen", "fresh": "unseen", "elevated": "highway", "excluded": "highway"}
+FOLDERS = {
+    "control": "unseen",
+    "fresh": "unseen",
+    "elevated": "highway",
+    "excluded": "highway",
+    "street": "highway",
+    "lowlight": "highway",
+}
 
 
 def manifest(root=ROOT):
@@ -82,16 +89,62 @@ def main():
         action="store_true",
         help="With --v08 also fetch the other 161 HWID12 negatives",
     )
+    parser.add_argument(
+        "--v09-final", action="store_true", help="Fetch 162 v0.9 second trial videos"
+    )
+    parser.add_argument(
+        "--v09-check", action="store_true", help="Fetch the 111 v0.9 release test videos"
+    )
+    parser.add_argument("--v09", action="store_true", help="Fetch all 202 v0.9 independent videos")
+    parser.add_argument(
+        "--approach",
+        action="store_true",
+        help="Fetch the 720 older clips for training into v06, first and final",
+    )
     args = parser.parse_args()
+    if (
+        sum(
+            [
+                args.v09_check,
+                args.v09_final,
+                args.v09,
+                args.approach,
+                args.v08,
+                args.final,
+                args.v07,
+                args.training,
+            ]
+        )
+        > 1
+    ):
+        parser.error("Choose one cohort")
+    if args.approach:
+        directories = {"v06": "v06", "v07": "first", "v07/final": "final"}
+        with (ROOT.parent / "v09" / "fit.csv").open() as f:
+            plan = list(csv.DictReader(f))
+        tasks = []
+        for version, folder in directories.items():
+            subset = {r["clip"] for r in plan if r["version"] == version}
+            tasks.extend(
+                (args.root / folder, r)
+                for r in manifest(ROOT.parent / version)
+                if r["name"] in subset
+            )
+        if len(tasks) != 720:
+            raise ValueError("Unexpected training manifest")
+        with ThreadPoolExecutor(3) as pool:
+            list(pool.map(lambda item: fetch(*item), tasks))
+        print(len(tasks), "verified")
+        return
     if args.other_views and not args.v08:
         parser.error("--other-views requires --v08")
-    if args.v08 and (args.training or args.v07 or args.final):
-        parser.error("Choose one cohort")
-    if args.final and (args.training or args.v07):
-        parser.error("Choose one cohort")
-    if args.training and args.v07:
-        parser.error("v0.7 holdout must not be used for training")
-    if args.v08:
+    if args.v09_check:
+        selected = manifest(ROOT.parent / "v09" / "check")
+    elif args.v09_final:
+        selected = manifest(ROOT.parent / "v09" / "final")
+    elif args.v09:
+        selected = manifest(ROOT.parent / "v09")
+    elif args.v08:
         selected = [
             r for r in manifest(ROOT.parent / "v08") if args.other_views or r["group"] != "excluded"
         ]

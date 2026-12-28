@@ -1,4 +1,4 @@
-# OpenSight · v0.8.0
+# OpenSight · v0.9.0
 
 ![Real highway video with radar, estimated ground velocities and two-second forecasts](assets/demo_preview.gif)
 
@@ -12,32 +12,32 @@ The GIF uses **review** on ordinary UA-DETRAC highway traffic. A red candidate i
 
 [Tiếng Việt](docs/vi.md) · [Benchmarks and failures](benchmarks/RESULTS.md) · [Guard](docs/guard.md) · [Rust API](docs/core.md) · [Security](SECURITY.md)
 
-## What changed in 0.8.0
+## What changed in 0.9.0
 
-Guarded now searches for a second vehicle near a motion peak and estimates where two moving boxes could touch. It can follow an [image pair](docs/participants.md) through a failed road fit. The HUD marks the two vehicles with **I** IDs and a cross at the predicted contact. Run with `--no-participants` to compare with 0.7.
+Guarded now [zooms in on small vehicles](docs/visibility.md), reconnects short track gaps using motion and color, and checks whether a candidate pair is closing in a busy scene. Use `--legacy-pairs` to replay the 0.8 policy. The Rust API is unchanged.
 
-**Three more rear-end crashes localized.** On the same 64 held-out crash clips, guarded improved from 11 to 14 hits. It missed 50. On 20 rear-end clips with approximate reference centers, only **2/20** had a confirmed visual pair matching both vehicles and the contact region. These single-frame labels have no independent review.
+**More small vehicles found, fewer crashes localized on the final test.** On 600 annotated frames, the small-vehicle match count rose from 990 to 1149. Overall box precision fell from 3691/6183 to 3875/7233. Three earlier crash hits were lost and one was gained.
 
-| Fixed-camera tests on new files | v0.7 guarded | v0.8 guarded | Review |
-|---|---:|---:|---:|
-| Correct location in the last 1.5 s | 11/64 | 14/64 | 36/64 |
-| Rear-end subset | 1/32 | 4/32 | 17/32 |
-| Normal elevated highway clips flagged | 1/48 | 1/48 | 48/48 |
-| All normal highway views, including those 48 | 20/209 | 24/209 | 209/209 |
-| Separate pre-event controls flagged | 2/16 | 3/16 | 16/16 |
+| Real video tests | 0.8 guarded | 0.9 guarded |
+|---|---:|---:|
+| Vehicles under 32 pixels tall matched | 990/2168 | 1149/2168 |
+| Matched where boxes overlap by ≥20% | 159/505 | 163/505 |
+| Correct location in the final 1.5 s | 11/48 | 9/48 |
+| Rear-end crashes localized | 1/16 | 1/16 |
+| Correct visual pair and location on marked rear-end clips | 0/10 | 0/10 |
 
-A hit requires an alert inside the annotated impact rectangle before the crash. Any collision alert flags a negative clip. Highway camera backgrounds can repeat. [Methods and raw results](benchmarks/RESULTS.md) include the [32-case audit](benchmarks/real/v08/audit.csv).
+On 63 normal clips, guarded flagged **3/63** overall, including **3/44** street views, 0/16 elevated views and 0/3 low-light views. Review localized 32/48 crashes and flagged all 63 normal files. The single-frame participant marks are approximate and unreviewed. [All three trials, missed cases and limitations](benchmarks/RESULTS.md).
 
-On Apple M5 Pro, guarded exported a 1280×720 clip at **70.38303704631421 FPS** median over three runs including decode, overlays and H.264 encoding. In that run 66/166 frames took longer than 16.67 ms. [All timings](benchmarks/real/v08/speed.csv).
+Apple M5 Pro ran the 48 crash clips at **67.30430818744526 FPS** pooled for decode and guarded reports. Only 31/48 exceeded 60 FPS. A separate 720p clip with overlays and H.264 export reached **74.51393267819968 FPS** median over three runs. [Per-clip timings](benchmarks/real/v09/crash-speed.csv).
 
-**Research only. Do not use for driving decisions.** Guarded recall was 21.875%. False alarms were below 5% on the elevated subset and above 5% across all highway views.
+**Research only.** Guarded recall was 18.75%. The per-view false alarm target was missed. Do not use these warnings to make driving decisions.
 
 ## Run the radar
 
 Use a fresh Python 3.12 or 3.13 virtual environment with stable Rust and a native linker. One-time preparation downloads and verifies the upstream checkpoints, then exports two CPU graphs.
 
 ```sh
-git clone --branch v0.8.0 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.9.0 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m venv .venv
 source .venv/bin/activate
@@ -104,7 +104,7 @@ The three exact rule names work offline with a prepared detector. MobileCLIP emb
 
 Blue indicates acquisition. Teal tracks have 25 continuous observations. Amber indicates overlapping calibrated regions within 1.5 seconds. Crimson highlights the IDs that triggered a rule. Early image-space warnings work without tubes. The right panel uses the box bottom midpoint for motion and a crosshair for projected image-space contact between boxes.
 
-MobileCLIP crop matching runs asynchronously with at most one four-crop batch in flight. Unmatched or expired labels fall back to the detector. The timing table includes a separate text-enabled run. No per-frame language throughput is implied.
+MobileCLIP crop matching runs asynchronously with at most one four-crop batch in flight. Unmatched or expired labels fall back to the detector. Earlier benchmark tables cover text-enabled runs. No per-frame language throughput is implied.
 
 ## Full-frame open vocabulary mode
 
@@ -147,7 +147,7 @@ The optional `--encoder` extracts patch features for each real crop. Rust uses c
 
 ## Roadmap
 
-1. Recover small, partially occluded vehicles before scoring pairs and test on unseen camera locations.
+1. Reduce unmatched small boxes and test pair confirmation on unseen camera locations.
 2. Have independent annotators track both participants over time and label braking onset and occlusion.
 3. Validate range against surveyed camera geometry and measure tail latency on additional CPUs.
 
@@ -159,6 +159,7 @@ python -m pytest -v
 python -m benchmarks.real.context_report
 python -m benchmarks.real.rear_report
 python -m benchmarks.real.pair_report
+python -m benchmarks.real.visibility_report
 cargo clippy --locked --all-targets -- -D warnings
 python benchmarks/motion.py
 python benchmarks/stress.py

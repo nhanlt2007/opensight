@@ -22,17 +22,27 @@ def _velocity(q):
 
 
 class ImageTracks:
-    def __init__(self):
+    def __init__(self, recover=False):
+        self.recover = recover
+        self.colors = {}
+        self.reacquired = set()
         self.next_id = 1
         self.history = {}
         self.last = None
 
-    def update(self, ts, boxes):
+    def update(self, ts, boxes, colors=None):
         """Input rows are label, confidence, left, top, right, bottom in [0,1]."""
         if self.last is not None and not 0 < ts - self.last <= 0.35:
             self.history.clear()
         self.last = ts
-        self.history = {k: q for k, q in self.history.items() if ts - q[-1][0] <= 0.3}
+        self.reacquired.clear()
+        self.history = {
+            k: q
+            for k, q in self.history.items()
+            if ts - q[-1][0] <= (0.52 if self.recover and len(q) >= 3 else 0.3)
+        }
+        self.colors = {k: v for k, v in self.colors.items() if k in self.history}
+        colors = colors or {}
         seen = []
         for j, (name, conf, l, t, r, b) in enumerate(boxes):
             if name in VEHICLES and r > l and b > t:
@@ -53,7 +63,18 @@ class ImageTracks:
                     continue
                 err = hypot(2 * (x - u) / (a + w), 2 * (y - v) / (b + h))
                 cost = err + 0.45 * mismatch + 0.4 * dt
-                if cost < 0.85:
+                if self.recover:
+                    # Reconnect across a gap only with a plausible appearance.
+                    if dt > 0.3 and (j not in colors or k not in self.colors):
+                        continue
+                    if j in colors and k in self.colors:
+                        difference = dist(self.colors[k], colors[j]) / 442.0
+                        if dt > 0.3 and (difference > 0.23 or err > 0.55 or mismatch > 0.4):
+                            continue
+                        cost += 0.35 * difference
+                    if dt > 0.14 and err < 0.55:
+                        cost -= 0.15
+                if cost < (0.98 if self.recover else 0.85):
                     costs.append((cost, k, j))
         used = set()
         match = {}
@@ -70,6 +91,10 @@ class ImageTracks:
                 self.next_id += 1
                 self.history[k] = deque(maxlen=64)
             q = self.history[k]
+            if self.recover and q and ts - q[-1][0] > 0.15:
+                self.reacquired.add(k)
+            if j in colors:
+                self.colors[k] = colors[j]
             q.append(sample)
             while len(q) > 1 and ts - q[0][0] > 0.55:
                 q.popleft()
@@ -304,13 +329,18 @@ def confirmed(features, score, threshold):
 class Participants:
     """Frame-local links to metric IDs. Retain image histories across plane refits."""
 
-    def __init__(self, detector):
+    def __init__(self, detector, *, enhanced=False):
         import json
+
+        from .visibility import Detail
+
+        self.enhanced = enhanced
+        self.focus_type = Detail if enhanced else Focus
         from pathlib import Path
 
         self.model = json.loads(Path(__file__).with_name("pair.json").read_text())
-        self.focus = Focus(detector)
-        self.tracks = ImageTracks()
+        self.focus = self.focus_type(detector)
+        self.tracks = ImageTracks(recover=enhanced)
         self.memory = PairHistory()
 
     def step(self, ts, image, gray, boxes, live, peaks, due, threshold):
@@ -320,17 +350,22 @@ class Participants:
         if last is not None and (
             not 0 < ts - last <= 0.35 or self.focus.previous.shape != gray.shape
         ):
-            self.focus = Focus(self.focus.detector)
+            self.focus = self.focus_type(self.focus.detector)
             self.tracks.history.clear()
             self.memory = PairHistory()
         count = self.focus.count
         rows = self.focus.step(ts, image, boxes, peaks, gray)
-        visible = self.tracks.update(ts, rows)
+        from .visibility import signatures
+
+        visible = self.tracks.update(ts, rows, signatures(rows, image) if self.enhanced else None)
         metric = {index: k for k, index in live.items()}
         tracks = [
             {"id": k, "box": rows[j][2:], "metric_id": metric.get(j), "focused": j >= len(boxes)}
             for k, j in visible.items()
         ]
+        if self.enhanced:
+            for track in tracks:
+                track["reacquired"] = track["id"] in self.tracks.reacquired
         candidates = proposals(self.tracks, visible, rows, peaks) if due else []
         if due:
             self.memory.extend(ts, candidates)
@@ -351,6 +386,14 @@ class Participants:
                     "confirmed": confirmed(f, score, threshold),
                 }
             )
+            if self.enhanced:
+                ranked[-1]["consistent"] = bool(
+                    f[8]
+                    and f[6] <= 0.45
+                    and f[30] >= 0.15
+                    and f[31] < 0.045
+                    and f[23] >= threshold / 6
+                )
         ranked.sort(key=lambda a: -a["evidence"])
         top = ranked[:3]
         event = next(
@@ -362,7 +405,9 @@ class Participants:
             None,
         )
         return {
-            "image_tracks": tracks, "image_pairs": top, "focus_pass": self.focus.count != count
+            "image_tracks": tracks,
+            "image_pairs": top,
+            "focus_pass": self.focus.count != count,
         }, event
 
 

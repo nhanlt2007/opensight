@@ -16,7 +16,19 @@ from .accident_data import selection
 from .pair_report import ROOT, rows, score
 
 
-def replay(path, detector, depth, row, control, anchor):
+def replay(
+    path,
+    detector,
+    depth,
+    row,
+    control,
+    anchor,
+    *,
+    visibility=False,
+    legacy_pairs=False,
+    final=False,
+    protect_pairs=False,
+):
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
         raise ValueError(path)
@@ -24,8 +36,14 @@ def replay(path, detector, depth, row, control, anchor):
     total = int(cap.get(7))
     w, h = int(cap.get(3)), int(cap.get(4))
     stats = {"width": w, "height": h, "fps": fps, "declared_frames": total, "focus": 0}
-    session = MetricSession(fps, detector, depth)
+    session = (
+        MetricSession(fps, detector, depth, visibility_check=final, protect_pairs=protect_pairs)
+        if visibility and not legacy_pairs
+        else MetricSession(fps, detector, depth, legacy_pairs=True)
+    )
     events = {k: [] for k in ("v07", "guarded", "review", "pair", "proposal")}
+    if final:
+        events["ungated"] = []
     snapshots = {}
     n = 0
     try:
@@ -52,8 +70,13 @@ def replay(path, detector, depth, row, control, anchor):
             peaks = report["motion_peaks"]
             contacts = report["metric_contacts"]
             actual = [a for a in report["alerts"] if a["kind"] == COLLISION]
+            if final:
+                events["ungated"].extend(
+                    (ts, *e["point"], e["evidence"], ())
+                    for e in [*actual, *report.get("visibility_rejections", [])]
+                )
             prior = fuse(peaks, contacts, "guarded")
-            if prior != [a for a in actual if a["source"] != "image_pair"]:
+            if not visibility and prior != [a for a in actual if a["source"] != "image_pair"]:
                 raise ValueError("Legacy path drift")
             for key, items in (
                 ("v07", prior),
@@ -89,6 +112,20 @@ def replay(path, detector, depth, row, control, anchor):
     stats.update(frames=n, type=row["type"] if row else "", impact_s=ts if row else "")
     stats.setdefault("anchor_s", "")
     stats.update(score(events, ts, row, snapshots, anchor))
+    if visibility:
+        from itertools import combinations
+
+        from .pair_report import match
+
+        stats["compatible"] = ""
+        if anchor and anchor["ax"]:
+            boxes = snapshots["pair"]
+            stats["compatible"] = int(
+                any(match(boxes, ids, anchor) for ids in combinations(boxes, 2))
+            )
+        for key in list(stats):
+            if key.startswith("v07_"):
+                del stats[key]
     return stats
 
 
