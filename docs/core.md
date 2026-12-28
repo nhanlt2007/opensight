@@ -29,3 +29,11 @@ For path i, score the maximum over steps of error/(1 + t²), with t in seconds. 
 Use `velocity_only=True` for the constant-velocity Kalman variant used by the camera demo. The default estimates acceleration. Use `update_features(centers, features)` for one nonzero feature vector per center. The core unit-normalizes vectors and adds gate² × cosine distance to the squared residual inside the spatial gate. The latest matched feature is kept. Output `matches[i]` gives the original input index or None if a track is coasting.
 
 `overlaps` gives (id_a, id_b, first_sample_time) when the forecast centers at the same step are within twice the sum of disc radius and conformal radius. Without calibration the list is empty. This sampled event can differ from the nominal swept-disc TTC, which checks between samples as well. A simultaneous overlap does not measure collision probability.
+
+## Delayed adaptive calibration
+
+Call `tracker.calibrate(rows, gamma=0.02)` for the optional bounded ACI variant. Retain the **issued** radii. Once the last forecast step is observed, call `tracker.feedback(missed)` once with a boolean indicating whether any step fell outside. The returned q applies to future frames. Plain `calibrate(rows)` disables feedback. Recalibrate to restore the initial bank and level.
+
+Rust updates the error budget a by gamma × (target − miss), clipped to [0.01 × target, target]. A miss lowers a and can widen the next tube. Hits gradually relax it. From n sorted calibration scores, take the larger of the split rank and 1 + the 95th percentile of Binomial(n, 1−a), capped at n. This tolerance adjustment can saturate and cannot extrapolate beyond the largest observed score.
+
+The video session observes only the first completed path per continuous Rust identity, using tracked detections as a proxy and discarding interrupted windows. Feedback is global to the camera, delayed by two seconds and subject to tracking errors. It cannot anticipate an individual sudden turn. Clipping, dependence, selection and proxy outcomes prevent a distribution-free guarantee under arbitrary shift.

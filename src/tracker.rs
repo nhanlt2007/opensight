@@ -103,7 +103,77 @@ pub struct Output {
     pub risks: Vec<Risk>,
 }
 
+/// Delayed ACI with a bounded error budget and an immutable calibration bank.
+/// A one-sided binomial tolerance rank protects against calibration sampling
+/// error under iid sampling. Saturate at the largest finite score for small n.
+pub struct Adaptive {
+    scores: Vec<f64>,
+    level: f64,
+    target: f64,
+    gamma: f64,
+}
+
+impl Adaptive {
+    pub fn new(mut scores: Vec<f64>, target: f64, gamma: f64) -> Result<Self, &'static str> {
+        if !(0.0 < gamma && gamma <= 1.0) {
+            return Err("gamma must be in (0,1]");
+        }
+        quantile(scores.clone(), target)?;
+        scores.sort_unstable_by(f64::total_cmp);
+        Ok(Self {
+            scores,
+            level: target,
+            target,
+            gamma,
+        })
+    }
+
+    pub fn radius(&self) -> f64 {
+        let n = self.scores.len();
+        // For X ~ Binomial(n, 1-level), find the smallest k with P(X>=k)<=.05.
+        // Sum the upper tail in log space to avoid underflow on large banks.
+        let mut log_mass = n as f64 * (-self.level).ln_1p();
+        let mut tail = 0.;
+        let mut k = n;
+        while k > 1 {
+            tail += log_mass.exp();
+            if tail > 0.05 {
+                break;
+            }
+            log_mass += (k as f64 / (n - k + 1) as f64 * self.level / (1. - self.level)).ln();
+            k -= 1;
+        }
+        let nominal = ((n + 1) as f64 * (1. - self.level)).ceil() as usize;
+        self.scores[(k + 1).max(nominal).min(n) - 1]
+    }
+
+    pub fn observe(&mut self, missed: bool) -> f64 {
+        let error = if missed { 1. } else { 0. };
+        self.level = (self.level + self.gamma * (self.target - error))
+            .clamp(self.target * 0.01, self.target);
+        self.radius()
+    }
+}
+
+#[cfg(test)]
+mod adaptive_tests {
+    use super::*;
+    #[test]
+    fn tolerance_and_feedback() -> Result<(), &'static str> {
+        let mut a = Adaptive::new((1..=200).map(f64::from).collect(), 0.05, 0.02)?;
+        assert_eq!(a.radius(), 196.);
+        assert!(a.observe(true) > 196.);
+        for _ in 0..20 {
+            a.observe(false);
+        }
+        assert_eq!(a.radius(), 196.);
+        assert!(Adaptive::new(vec![1.; 20], 0.05, f64::NAN).is_err());
+        Ok(())
+    }
+}
+
 pub struct Engine {
+    pub adaptive: Option<Adaptive>,
     pub dt: f64,
     pub steps: usize,
     pub alpha: f64,
@@ -140,6 +210,7 @@ impl Engine {
             steps,
             alpha,
             q: None,
+            adaptive: None,
             velocity_only: false,
             gate,
             radius,

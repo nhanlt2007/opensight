@@ -39,7 +39,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-      - run: python -m pip install -e ".[test,video,train,vision,evaluation]"
+      - run: python -m pip install -e ".[test,video,train,vision,evaluation,realtime]"
+      - run: python -m opensight.realtime
       - run: python -m pytest -q
       - run: python benchmarks/run_benchmarks.py --out synthetic.md
       - run: python benchmarks/stress.py

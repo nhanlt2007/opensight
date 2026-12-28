@@ -1,48 +1,67 @@
-# OpenSight 0.2 · measured results
+# OpenSight 0.3.0 · CPU video and real traffic
 
-Apple M5 Pro, arm64 macOS, Python 3.13.14, Rust 1.101.0. The test environment used PyTorch 2.16.0, torchvision 0.29.2, OpenCLIP 4.3.0 and OpenCV 5.1.0. Single-machine results have no portability guarantee.
+Apple M5 Pro, macOS arm64, Python 3.13.14, OpenCV 5.1.0, ONNX Runtime 1.32.0 CPUExecutionProvider, four inference threads, two OpenCV threads. YOLO11n, 512×288 letterbox, six COCO road classes, 0.25 confidence, class-agnostic NMS at 0.5 IoU. One inference every fifth frame. Nine Lucas–Kanade points per box, forward/backward consistency, median shift and bounded scale. Rust runs on all frames.
 
-| Workload | Measured result |
-|---|---:|
-| Rust update from 128 shuffled crossing centers, 75 steps | 5,162.1 FPS · 0.1937 ms mean · 0.2132 ms p95 |
-| All 10,000 regular-grid updates, 512 tracks, periodic dropouts | 4.25 s · 18.5 MiB peak process RSS |
-| MobileNetV3, MobileCLIP, tracking, map, MP4 and GIF, 200 frames | 3.84 processed FPS |
-| Display cadence | 25 Hz |
-| Camera-specific whole-path coverage | **97 / 105 · 92.38%** |
-| Mean displacement error across steps | 27.06 projected units |
-| Mean final displacement error at 2 seconds | 45.33 projected units |
-| Final conformal radius at 2 seconds | 166.45 projected units |
+## Throughput
 
-Motion timing excludes reading Python output columns, detection and drawing. The complete video measurement excludes model load and download. It includes a label refresh on acquisition and every 12 frames. It is an offline CPU demo. [YOLO, ByteTrack, OWL-ViT and synthetic controls](BASELINES.md) use different workloads. Do not interpret small timing differences as statistically established improvements.
+| Workload | Frames | Stream FPS | p50 / p95 ms | FPS incl. GIF |
+|---|---:|---:|---:|---:|
+| MVI_40191, ACI, 15 peak IDs | 200 | **123.68** | 7.19 / 12.22 | 92.15 |
+| MVI_40871, image TTC, 17 peak IDs | 200 | **151.71** | 5.46 / 10.44 | 102.22 |
+| MVI_40191, ACI plus asynchronous MobileCLIP | 200 | 100.10 | 8.39 / 14.07 | 77.45 |
+| MVI_40871, full queue, 21 peak IDs | 1,720 | 129.96 | 5.96 / 13.77 | 123.13 |
 
-## Calibration experiment
+First two rows are medians of three complete runs. Stream FPS values were 123.68, 123.93, 123.68 and 151.71, 151.81, 148.05 respectively. Other rows are single runs. Stream timing covers decoding 960×540 video, detection/flow, tracking, rules, rendering, 1280×590 H.264 encoding, worker shutdown and encoder flush. Frame percentiles end at the encoder write. Each of these eight runs had one frame over 16.67 ms and zero over 40 ms. No frames were dropped. Throughput is hardware specific and deadlines can be missed.
 
-* **Data.** [UA-DETRAC mirror](https://huggingface.co/datasets/abhineet123/ua_detrac/tree/72045f434a646e6dc9b04e251a4108705cdfa5bf), training set, MVI_40191. Frames 1–200 are the preview, 201–1450 calibration and 1601–2495 evaluation. Exclude preview IDs from calibration and both preview and calibration IDs from evaluation. These are disjoint time ranges from one camera. Temporal dependence remains.
-* **Procedure.** Faster R-CNN MobileNetV3 FPN, proposal threshold 0.35, NMS 0.45, 25 consecutive observations, motion association, one cutoff per matched annotated identity with 50 future labels. Hungarian matching to vehicle boxes at IoU ≥ 0.5. Use the projected bottom midpoint. Approximate geometry uses a nominal decimetre scale. These are not surveyed distances. Evaluation uses the original JPEGs. The demo transcodes the preview frames to MP4.
-* **Result.** 114 calibration paths, rank 110 at alpha 0.05, q = 33.29063. Each evaluation path must fit at all 50 samples. Observed coverage was below the nominal 95% target. Conditional selection excludes detection failures and incomplete tracks. Wide tubes make overlap common. Calibration applies to individual paths, never jointly to all vehicles or to crash probability.
-* **Warning checks.** The default 200-frame clip produced 176 frames with tubes and zero high-risk frames. A separate image-space profile fitted on frames 201–560 and replayed on the first 60 frames yielded eight high-risk frames. No crash annotations establish that any were true positives. The sample cannot support precision, recall, real-world lead-time or false-alarms-per-hour claims.
+Setup, downloads and model load are excluded. In-process setup was 0.51–0.56 s on the short cached samples and 3.63 s for the query run. That run logged 606 nonempty crop labels across frames including repeated cached labels. Its batch worker can skip refreshes when busy. The historical 3.84 FPS result used another detector, synchronous queries and a different GIF encoder. Those workloads are not directly comparable.
 
-## Does the trained encoder help association?
+The 25 Hz source is preserved in MP4. GIF playback uses 180 frames in 6,000 ms via frame rate conversion. The HUD averages up to 30 preceding processing intervals. The highway clip had 176 frames with calibrated tubes and zero alert frames. The queue preview had 58 screen-space warning frames and no tubes. There were too few completed tracks to fit a proxy profile there.
 
-Trained the temporal ViT for 2,000 CPU steps on a separate [traffic clip](https://media.roboflow.com/supervision/video-examples/vehicles.mp4) reduced to 192×108, batch 16, seed 42, gap 3. Elapsed training loop 162.02 seconds. All three test scenes are separate from that footage. Count ID changes between successive matched observations of the same annotated actor, including after a detection gap. This diagnostic is neither HOTA nor standard IDF1.
+The separate synthetic Rust benchmark measured **5,051.8 updates/s** at 128 centers, 75 steps, 0.1979 ms mean and 0.2441 ms p95. The 10,000-frame 512-track stress run took 4.64 s, peak process RSS 18.3 MiB. These exclude video and rendering.
 
-| First 180 frames | Matched boxes | Motion | Motion + SSL |
-|---|---:|---:|---:|
-| MVI_20011 | 1,473 | 42 | 40 |
-| MVI_40191 | 2,101 | 109 | 101 |
-| MVI_63554 | 899 | 35 | 36 |
-| Total | 4,473 | 186 | 177 |
+## Whole-path coverage
 
-The aggregate dropped by 4.84%, with one regression. This is a small comparison against motion alone. It does not isolate training benefit versus an untrained visual encoder, nor establish a gain on new cameras. Keep the encoder optional.
+| Evaluation scene | Matched / GT boxes | Fixed 0.05 | Tolerance only | Tolerance + ACI | Mean final radius |
+|---|---:|---:|---:|---:|---:|
+| MVI_40191, 1601–2495 | 13,604 / 15,927 | 112/117 | 115/117 | 115/117 (98.29%) | 152.01 projected units |
+| MVI_40192, 1–2195 | 25,963 / 28,183 | 211/227 | 219/227 | 219/227 (96.48%) | 149.71 projected units |
+| MVI_40204, 1–1225 | 15,151 / 22,428 | 118/135 | 132/135 | 132/135 (97.78%) | 435.00 pixels |
+| MVI_40213, 1–1790 | 5,988 / 7,702 | — | — | No eligible paths | — |
+| Pooled eligible paths | | 441/479 (92.07%) | 466/479 | **466/479 (97.29%)** | Mixed units |
 
-## Reproduce
+[One row per scored identity](real/paths.csv). Counts require all 50 projected bottom-midpoint errors to fit at a single cutoff after 25 consecutive observations, with Hungarian IoU ≥ 0.5 at cutoff and 50 uninterrupted future annotations. Excludes missed and incomplete tracks. Detector or ID errors can remove difficult cases. The old 105-path cohort differs from the new 117-path cohort. Projection is approximate. The last evaluable scene needed a very wide tube relative to the 960×540 frame. Narrower tubes would miss more often.
 
-Install the extras in the [quickstart](../README.md). Supply the extracted UA-DETRAC training archive, retaining directories `detrac_31_MVI_40191`, `detrac_1_MVI_20011` and `detrac_57_MVI_63554` with their annotations.csv and numbered JPEGs. The script writes a local mobile.jsonl cache under each scene. Do not add the dataset or caches to Git.
+The highway calibration bank uses 135 IDs from MVI_40191 frames 201–1450, excluding preview IDs. The original holdout excludes both sets of IDs. We transferred the same geometry to MVI_40192. A separate 86-path image bank pooled MVI_40201 (85), MVI_40211 (0) and MVI_40212 (1). Labels are used to form banks and score predictions. No test labels drive online adaptation.
+
+**Ablation.** The conservative initial order statistic accounts for all 25 additional covered paths here. Delayed ACI changed the highway score threshold from 29.84 up to 31.74 but added no covered paths. The image bank stayed at 87.00. There were 100, 208, 89 and 0 completed proxy updates, respectively. See [the bounded update](../docs/core.md). Tracks are dependent, distribution shift remains, and these observations provide no guarantee on new traffic or on erratic motorbikes.
+
+## Real crash warnings
+
+[ACCIDENT](https://accidentbench.github.io/) real CCTV only, [public dataset](https://www.kaggle.com/datasets/picekl/accident). The fixed selection takes three development and twelve test clips per type in lexical path order from the in-distribution split with at least seven seconds of pre-impact footage. We used the 12 development clips to check the relative speed threshold, then evaluated 48 distinct test sources. Metadata SHA-256 is pinned in [the selector](real/accident_data.py). No accident videos are redistributed.
+
+| Type | Clips | Early control | Any timely warning | Timely and localized |
+|---|---:|---:|---:|---:|
+| Head-on | 12 | 3 | 6 | 6 |
+| Rear-end | 12 | 4 | 6 | 5 |
+| Sideswipe | 12 | 8 | 7 | 4 |
+| T-bone | 12 | 3 | 5 | 5 |
+| Total | 48 | 18 | 24 | **20 (41.67%)** |
+
+[Per-clip outcomes](real/accident.csv). Replay starts at frame zero. A hit requires an alert in the final 1.5 s **before** impact whose predicted contact midpoint falls inside the labeled box. We verify the impact frame presentation timestamp against the annotation within 50 ms. Repeated alerts count once per clip. Median earliest qualifying lead among hits was **0.858 s**. The equal-length control window 4.5 to 3 s before impact triggered in 18 clips anywhere in the image. These are crash clips, so that count cannot estimate false alarms per hour on ordinary traffic. The annotations do not verify the pair IDs. No probability, warning precision or safety guarantee is established.
+
+These cameras lack surveyed road geometry. The evaluated alert uses Rust IDs, recent timestamped center velocities and approaching rectangles in image space. It does not validate metric swept-disc TTC, stopping distance, loitering or wrong-way detection. The high miss count and frequent early alerts make this unsuitable for operational use.
+
+## Reproduce v0.3.0
+
+Follow the [CPU quickstart](../README.md), install the vision extra for queries and extract the pinned [UA-DETRAC training archive](https://huggingface.co/datasets/abhineet123/ua_detrac/tree/72045f434a646e6dc9b04e251a4108705cdfa5bf) with folders 31–37 and annotation CSVs under `data/ua`. The long run uses all 1,720 ordered JPEGs from folder 44 transcoded with OpenCV mp4v at 25 Hz. Respect each dataset's terms. The optional crash benchmark downloads footage of real accidents.
 
 ```sh
-python benchmarks/motion.py
-python benchmarks/stress.py
-python benchmarks/detrac.py data/ua --detect --profile runs-profile.json --encoder runs/temporal.pt
+python -m benchmarks.real.cache data/ua road
+python -m benchmarks.real.coverage data/ua runs/metrics
+python -m benchmarks.real.accident_data data/accident
+python -m benchmarks.real.cache data/accident cctv
+python -m benchmarks.real.crashes data/accident train runs/dev.csv
+python -m benchmarks.real.crashes data/accident test runs/test.csv
 ```
 
-Omit the encoder for the coverage-only run. Omit `--detect` to reuse matching cached detections from the same model and settings. For the separate baselines install the compare extra, put [yolov8n.pt](https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n.pt), [yolo11n.pt](https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt) and the linked vehicles.mp4 in data, and run `python benchmarks/run_benchmarks.py --video data/vehicles.mp4 --models data`. The baseline runner checks known hashes.
+Detector and flow outputs are cached for reproducible offline scoring only. Timing measurements run from videos without cached boxes. See also the [0.2 baseline](RESULTS-0.2.md).

@@ -82,7 +82,8 @@ impl ConformalTracker {
         self.0.reset();
     }
     /// Each row contains Euclidean errors at steps 1..H for ONE held-out path.
-    fn calibrate(&mut self, errors: Vec<Vec<f64>>) -> PyResult<f64> {
+    #[pyo3(signature=(errors, *, gamma=None))]
+    fn calibrate(&mut self, errors: Vec<Vec<f64>>, gamma: Option<f64>) -> PyResult<f64> {
         let mut scores = Vec::with_capacity(errors.len());
         for path in errors {
             if path.len() != self.0.steps || path.iter().any(|x| !x.is_finite() || *x < 0.) {
@@ -97,7 +98,29 @@ impl ConformalTracker {
                     .fold(0., f64::max),
             );
         }
-        let q = quantile(scores, self.0.alpha).map_err(PyValueError::new_err)?;
+        let (q, adaptive) = if let Some(gain) = gamma {
+            let a = tracker::Adaptive::new(scores, self.0.alpha, gain)
+                .map_err(PyValueError::new_err)?;
+            (a.radius(), Some(a))
+        } else {
+            (
+                quantile(scores, self.0.alpha).map_err(PyValueError::new_err)?,
+                None,
+            )
+        };
+        self.0.adaptive = adaptive;
+        self.0.q = Some(q);
+        Ok(q)
+    }
+
+    /// Supply exactly one outcome after its full forecast horizon has elapsed.
+    fn feedback(&mut self, missed: bool) -> PyResult<f64> {
+        let a = self
+            .0
+            .adaptive
+            .as_mut()
+            .ok_or_else(|| PyValueError::new_err("enable ACI with gamma at calibration"))?;
+        let q = a.observe(missed);
         self.0.q = Some(q);
         Ok(q)
     }

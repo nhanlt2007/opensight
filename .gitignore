@@ -19,3 +19,6 @@ runs/
 mobile.jsonl
 frames.jsonl
 runs-profile.json
+
+*.onnx
+*.jsonl

@@ -84,7 +84,9 @@ class RoadPlane:
 
 
 class TrafficSession:
-    def __init__(self, plane, errors=None):
+    def __init__(self, plane, errors=None, *, gamma=None):
+        self.gamma = gamma
+        self.feedback_count = 0
         self.plane = plane
         self.tracker = plane.tracker()
         self.age = {}
@@ -107,7 +109,7 @@ class TrafficSession:
             or len(np.unique(e, axis=0)) < 19
         ):
             raise ValueError("need at least 19 distinct nondegenerate held-out paths")
-        self.q = self.tracker.calibrate(e.tolist())
+        self.q = self.tracker.calibrate(e.tolist(), gamma=self.gamma)
 
     def advance(self, regions, size, features=None, online=False):
         pts = [self.plane.project(d.xyxy, size) for d in regions]
@@ -119,7 +121,29 @@ class TrafficSession:
         live = {row[0]: j for row, j in zip(f.tracks, f.matches) if j is not None}
         self.age = {k: self.age.get(k, 0) + 1 for k in live}
         mature = {k for k in live if self.age[k] >= MIN_AGE}
-        if online and self.q is None:
+        if self.gamma is not None and self.q is not None:
+            # Keep the tube at issue time. Update only AFTER this frame is scored.
+            for k in list(self.pending):
+                if k not in live:
+                    del self.pending[k]
+                    continue
+                path, missed = self.pending[k]
+                u, v, radius = path.popleft()
+                x, y = pts[live[k]]
+                missed |= (x - u) ** 2 + (y - v) ** 2 > radius**2
+                if not path:
+                    self.q = self.tracker.feedback(bool(missed))
+                    self.feedback_count += 1
+                    del self.pending[k]
+                    self.used.add(k)
+                else:
+                    self.pending[k] = path, missed
+            for row, tube in zip(f.tracks, f.tubes):
+                k = row[0]
+                if k in mature and k not in self.pending and k not in self.used:
+                    self.pending[k] = deque(tube), False
+            self.used.intersection_update(row[0] for row in f.tracks)
+        elif online and self.q is None:
             # A causal fallback for unseen cameras. Detector tracks are proxies,
             # never independent ground truth. Freeze before displaying new tubes.
             for k in list(self.pending):
@@ -142,6 +166,7 @@ class TrafficSession:
                 e = np.unique(self.learned, axis=0)
                 if len(e[e.max(axis=1) > 0]) >= 39:
                     self.calibrate(e[e.max(axis=1) > 0])
+                    self.pending.clear()
         # A wider tube means less certainty. Highlight uncertainty overlap separately.
         potential = {(a, b) for a, b, t in f.overlaps if a in mature and b in mature and t < 1.5}
         alerts = [(a, b, t) for a, b, t, _ in f.risks if (a, b) in potential and t < 1.5]

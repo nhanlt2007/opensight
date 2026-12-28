@@ -40,6 +40,13 @@ def test_prompt_validation_and_suppression(sample):
     assert ok
     rgb = Image.fromarray(im[:, :, ::-1])
     model = TrafficVision(backend="mobileclip")
+    from opensight.rules import COLLISION, DWELL, REVERSE, resolve
+
+    assert resolve(["two cars about to collide"], model.matcher) == {COLLISION}
+    assert resolve(["car moving against traffic"], model.matcher) == {REVERSE}
+    assert resolve(["vehicle waiting in one place"], model.matcher) == {DWELL}
+    with pytest.raises(ValueError):
+        resolve(["normal traffic"], model.matcher)
     with pytest.raises(ValueError):
         model.classify(rgb, [], [])
     found = model.locate(rgb, ["car", "truck", "pedestrian", "motorbike", "obstacle"])

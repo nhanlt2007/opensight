@@ -1,0 +1,164 @@
+"""Causal keyframes and sparse, bidirectionally checked optical flow."""
+
+import numpy as np
+
+from .realtime import MODEL_ID
+from .vision import Detection
+
+PIPELINE_ID = MODEL_ID + "-lk5-v1"
+GRID = np.array([(x, y) for x in (0.23, 0.5, 0.77) for y in (0.23, 0.5, 0.77)], dtype=np.float32)
+
+
+class Keyframes:
+    """Run one detector per five frames and measure motion between detections."""
+
+    def __init__(self, detector, interval=5):
+        if interval < 1:
+            raise ValueError("invalid interval")
+        self.detector = detector
+        self.interval = interval
+        self.previous = None
+        self.count = 0
+        self.keyframes = 0
+        self.boxes = []
+
+    def __call__(self, bgr):
+        import cv2
+
+        gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+        self.key = (
+            self.count % self.interval == 0
+            or self.previous is None
+            or gray.shape != self.previous.shape
+        )
+        if self.key:
+            self.boxes = self.detector(bgr)
+            self.keyframes += 1
+        elif self.boxes:
+            self.boxes = propagate(self.previous, gray, self.boxes)
+        self.count += 1
+        self.previous = gray
+        return self.boxes
+
+
+def propagate(before, after, boxes):
+    import cv2
+
+    rect = np.array([d.xyxy for d in boxes], np.float32)
+    wh = rect[:, 2:] - rect[:, :2]
+    points = rect[:, None, :2] + wh[:, None, :] * GRID
+    p = points.reshape(-1, 1, 2)
+    opts = {
+        "winSize": (15, 15),
+        "maxLevel": 2,
+        "criteria": (cv2.TERM_CRITERIA_COUNT | cv2.TERM_CRITERIA_EPS, 12, 0.03),
+    }
+    q, ok, _ = cv2.calcOpticalFlowPyrLK(before, after, p, None, **opts)
+    back, valid, _ = cv2.calcOpticalFlowPyrLK(after, before, q, None, **opts)
+    good = (
+        ok.astype(bool) & valid.astype(bool) & (np.sum((back - p) ** 2, axis=2) < 2.25)
+    ).reshape(len(boxes), -1)
+    delta = q.reshape(points.shape) - points
+    h, w = after.shape
+    moved = []
+    for i, d in enumerate(boxes):
+        if good[i].sum() < 3:
+            continue
+        motion = delta[i, good[i]]
+        shift = np.median(motion, axis=0)
+        if not np.isfinite(shift).all():
+            continue
+        # Estimate isotropic expansion around the centre, rejecting extreme jumps.
+        offsets = points[i, good[i]] - (rect[i, :2] + wh[i] * 0.5)
+        growth = np.clip(
+            ((motion - shift) * offsets).sum() / max(float((offsets**2).sum()), 1.0), -0.08, 0.08
+        )
+        l, t, r, b = rect[i]
+        x, y = map(float, shift)
+        dw, dh = map(float, wh[i] * growth / 2)
+        box = (
+            max(0.0, float(l) + x - dw),
+            max(0.0, float(t) + y - dh),
+            min(w, float(r) + x + dw),
+            min(h, float(b) + y + dh),
+        )
+        if box[2] - box[0] > 2 and box[3] - box[1] > 2:
+            moved.append(Detection(d.label, d.score, box))
+    return moved
+
+
+class PromptWorker:
+    """At most one in-flight crop batch. Never attach stale answers across ID gaps."""
+
+    def __init__(self, matcher, prompts, interval=25):
+        from concurrent.futures import ThreadPoolExecutor
+
+        self.pool = ThreadPoolExecutor(max_workers=1)
+        self.matcher = matcher
+        self.prompts = prompts
+        self.interval = interval
+        self.job = None
+        self.cache = {}
+        self.seen = set()
+        self.completed = 0
+
+    def labels(self, bgr, live, boxes, index, key):
+        from PIL import Image
+
+        self.seen.intersection_update(live)
+        self.cache = {
+            k: v for k, v in self.cache.items() if k in live and index - v[0] < self.interval
+        }
+        if self.job is not None and self.job.done():
+            for k, item in zip(self.ids, self.job.result()):
+                if k in self.seen and index - self.submitted < self.interval:
+                    self.cache[k] = self.submitted, item
+                    self.completed += 1
+            self.job = None
+        if key and self.job is None:
+            self.ids = [k for k in live if k not in self.cache][:4]
+            if self.ids:
+                self.seen = set(self.ids)
+                self.submitted = index
+                image = Image.fromarray(bgr[:, :, ::-1])
+                self.job = self.pool.submit(
+                    self.matcher.match, image, [boxes[live[k]] for k in self.ids], self.prompts
+                )
+        labels = [None] * len(boxes)
+        for k, (_, item) in self.cache.items():
+            labels[live[k]] = item
+        return labels
+
+    def close(self):
+        self.pool.shutdown(wait=True)
+        if self.job is not None:
+            self.job.result()
+
+
+class Pipeline:
+    """One causal step per image. Rust predicts and associates on every step."""
+
+    backend = "ONNX + LK5"
+
+    def __init__(self, session, prompts=None, interval=25):
+        from .realtime import CpuDetector
+
+        self.session = session
+        self.flow = Keyframes(CpuDetector())
+        self.worker = None
+        if prompts:
+            from .vision import MobileMatcher
+
+            self.worker = PromptWorker(MobileMatcher(), prompts, interval)
+            self.backend = "LK5 + CLIP"
+
+    def step(self, bgr):
+        size = bgr.shape[1], bgr.shape[0]
+        boxes = self.session.plane.regions(self.flow(bgr), size)
+        result = self.session.advance(boxes, size, online=True)
+        labels = (
+            self.worker.labels(bgr, result[1], boxes, self.flow.count - 1, self.flow.key)
+            if self.worker
+            else [None] * len(boxes)
+        )
+        return boxes, result, labels

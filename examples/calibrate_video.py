@@ -9,8 +9,9 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-import torch
 from opensight.evaluation import match
+from opensight.pipeline import PIPELINE_ID, Keyframes
+from opensight.realtime import CpuDetector
 from opensight.traffic import RoadPlane, TrafficSession
 from opensight.vision import Proposals
 from PIL import Image
@@ -23,7 +24,11 @@ def main():
     p.add_argument("--camera", type=Path)
     p.add_argument("--encoder", type=Path)
     p.add_argument("--output", type=Path, default=Path("profile.json"))
+    p.add_argument("--backend", choices=["torchvision", "realtime"], default="torchvision")
     args = p.parse_args()
+    fast = args.backend == "realtime"
+    if fast and args.encoder:
+        p.error("LK5 uses motion association")
     if args.output.resolve() in {
         f.resolve() for f in (args.input, args.annotations, args.camera, args.encoder) if f
     }:
@@ -43,7 +48,10 @@ def main():
             ):
                 p.error("Invalid ground truth or repeated ID within a frame")
             truth[idx][uid] = bounds
-    torch.set_num_threads(min(4, torch.get_num_threads()))
+    if not fast:
+        import torch
+
+        torch.set_num_threads(min(4, torch.get_num_threads()))
     encoder = None
     digest = None
     if args.encoder:
@@ -51,12 +59,12 @@ def main():
 
         encoder = Appearance(args.encoder)
         digest = hashlib.sha256(args.encoder.read_bytes()).hexdigest()
-    detector = Proposals()
+    detector = Keyframes(CpuDetector()) if fast else Proposals()
     cap = cv2.VideoCapture(str(args.input))
     fps = cap.get(5)
     camera = json.loads(args.camera.read_text()) if args.camera else None
     plane = RoadPlane(fps, camera=camera)
-    session = TrafficSession(plane)
+    session = TrafficSession(plane, gamma=0.02 if fast else None)
     errors = {}
     index = 0
     try:
@@ -65,7 +73,7 @@ def main():
             if not ok:
                 break
             rgb = Image.fromarray(im[:, :, ::-1])
-            boxes = plane.regions(detector(rgb), rgb.size)
+            boxes = plane.regions(detector(im if fast else rgb), rgb.size)
             features = encoder(rgb, boxes) if encoder else None
             frame, live, valid, _ = session.advance(boxes, rgb.size, features)
             gt = match(boxes, truth.get(index, {}))
@@ -98,7 +106,7 @@ def main():
         "camera": camera or "image",
         "fps": fps,
         "steps": plane.steps,
-        "detector": "mobilenet-fpn-035",
+        "detector": PIPELINE_ID if fast else "mobilenet-fpn-035",
         "encoder": digest,
         "version": 2,
         "alpha": 0.05,
