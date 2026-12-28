@@ -16,3 +16,6 @@ runs/
 .env*
 .DS_Store
 .ruff_cache/
+mobile.jsonl
+frames.jsonl
+runs-profile.json

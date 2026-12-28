@@ -8,6 +8,17 @@ use tracker::{quantile, Engine, Output, Point, Risk, State, Tube};
 struct Frame(Output);
 #[pymethods]
 impl Frame {
+    /// Input detection index per output track. None means predicted only.
+    #[getter]
+    fn matches(&self) -> &Vec<Option<usize>> {
+        &self.0.matches
+    }
+    /// First simultaneous sampled overlap of calibrated tubes including disc radii.
+    #[getter]
+    fn overlaps(&self) -> &Vec<(u64, u64, f64)> {
+        &self.0.overlaps
+    }
+
     #[getter]
     fn tracks(&self) -> &Vec<State> {
         &self.0.tracks
@@ -29,7 +40,7 @@ struct ConformalTracker(Engine);
 #[pymethods]
 impl ConformalTracker {
     #[new]
-    #[pyo3(signature=(*,dt=1.0/30.0,steps=75,alpha=0.05,gate=30.0,radius=5.0,max_missing=5))]
+    #[pyo3(signature=(*,dt=1.0/30.0,steps=75,alpha=0.05,gate=30.0,radius=5.0,max_missing=5,velocity_only=false))]
     fn new(
         dt: f64,
         steps: usize,
@@ -37,14 +48,32 @@ impl ConformalTracker {
         gate: f64,
         radius: f64,
         max_missing: usize,
+        velocity_only: bool,
     ) -> PyResult<Self> {
         Engine::new(dt, steps, alpha, gate, radius, max_missing)
-            .map(Self)
+            .map(|mut e| {
+                e.velocity_only = velocity_only;
+                Self(e)
+            })
             .map_err(PyValueError::new_err)
     }
     /// Pass one list of (x, y) centers per frame, including [] on dropped frames.
     fn update(&mut self, py: Python<'_>, centers: Vec<Point>) -> PyResult<Frame> {
         py.detach(|| self.0.update(centers))
+            .map(Frame)
+            .map_err(PyValueError::new_err)
+    }
+    /// Associate normalized per-crop appearance embeddings with gated motion.
+    fn update_features(
+        &mut self,
+        py: Python<'_>,
+        centers: Vec<Point>,
+        features: Vec<Vec<f32>>,
+    ) -> PyResult<Frame> {
+        if centers.len() != features.len() {
+            return Err(PyValueError::new_err("expected one embedding per center"));
+        }
+        py.detach(|| self.0.associate(centers, features))
             .map(Frame)
             .map_err(PyValueError::new_err)
     }

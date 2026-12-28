@@ -10,36 +10,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 import torch
+from opensight.encoder import SIZE, TinyViT
 from torch import nn
 from torch.nn import functional as F
-
-SIZE = 96
-
-
-class TinyViT(nn.Module):
-    def __init__(self, dim=192):
-        super().__init__()
-        self.patch = nn.Conv2d(3, dim, kernel_size=16, stride=16)
-        self.pos = nn.Parameter(torch.randn(1, 36, dim) * 0.02)
-        self.blocks = nn.Sequential(
-            *[
-                nn.TransformerEncoderLayer(
-                    dim,
-                    3,
-                    3 * dim,
-                    dropout=0.0,
-                    batch_first=True,
-                    norm_first=True,
-                    activation="gelu",
-                )
-                for _ in range(4)
-            ],
-            nn.LayerNorm(dim),
-        )
-
-    def forward(self, frame):
-        x = self.patch(frame).flatten(2).transpose(1, 2)
-        return self.blocks(x + self.pos)
 
 
 class FutureEncoder(nn.Module):
@@ -61,7 +34,11 @@ class FutureEncoder(nn.Module):
             future = self.target(batch[:, 2])
         alignment = 1 - F.cosine_similarity(forecast.float(), future.float(), dim=-1).mean()
         spread = now.float().std(dim=0, unbiased=False)
-        return alignment + 0.1 * F.relu(0.5 - spread).mean()
+        return (
+            alignment
+            + 0.2 * F.smooth_l1_loss(forecast.float(), future.float())
+            + 0.1 * F.relu(0.5 - spread).mean()
+        )
 
     @torch.no_grad()
     def advance(self):
@@ -77,6 +54,8 @@ def clips(paths, gap):
         buf = []
         for path in paths:
             cap = cv2.VideoCapture(str(path))
+            if not cap.isOpened():
+                raise ValueError(f"Cannot decode {path}")
             window = deque(maxlen=2 * gap + 1)
             try:
                 while True:
@@ -110,6 +89,25 @@ def main():
     args = p.parse_args()
     if min(args.steps, args.gap) < 1 or args.batch < 2 or not (args.smoke or args.videos):
         p.error("Supply video paths or --smoke, steps/gap >= 1 and batch >= 2")
+    if args.smoke and not args.videos:
+        from opensight.sample import sample_video
+
+        args.videos = [sample_video()]
+    paths = set()
+    for source in args.videos:
+        if source.is_dir():
+            paths.update(
+                p.resolve() for p in source.rglob("*") if p.is_file() and p.suffix.lower() == ".mp4"
+            )
+        elif source.is_file():
+            paths.add(source.resolve())
+        else:
+            p.error(f"Missing video {source}")
+    if not paths or args.out.resolve() in paths:
+        p.error("Provide readable traffic videos and a separate checkpoint path")
+    args.videos = sorted(paths)
+    if args.smoke:
+        args.batch = 4
     random.seed(args.seed)
     torch.manual_seed(args.seed)
     device = "cuda" if torch.cuda.is_available() and not args.smoke else "cpu"
@@ -123,12 +121,8 @@ def main():
     start = time.monotonic()
     try:
         for step in range(1, steps + 1):
-            if args.smoke:
-                img = torch.rand(4, 3, SIZE, SIZE)
-                batch = torch.stack([img.roll(i * 3, -1) for i in range(3)], 1)
-            else:
-                rgb = np.stack([next(data) for _ in range(args.batch)])
-                batch = torch.from_numpy(rgb).permute(0, 1, 4, 2, 3).to(device).float() / 255
+            rgb = np.stack([next(data) for _ in range(args.batch)])
+            batch = torch.from_numpy(rgb).permute(0, 1, 4, 2, 3).to(device).float() / 255
             opt.zero_grad(set_to_none=True)
             with torch.autocast(device, enabled=device == "cuda"):
                 loss = model(batch * 2 - 1)
@@ -150,6 +144,11 @@ def main():
     torch.save(
         {
             "encoder": model.target.state_dict(),
+            "online": model.online.state_dict(),
+            "predictor": model.predictor.state_dict(),
+            "optimizer": opt.state_dict(),
+            "scaler": scaler.state_dict(),
+            "architecture": "opensight-tinyvit-96-v1",
             "gap": args.gap,
             "size": SIZE,
             "steps": steps,

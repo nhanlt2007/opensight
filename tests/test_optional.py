@@ -1,12 +1,12 @@
-"""Network-free integration tests. Optional dependencies are skipped on core-only builds."""
+"""Real-model integration. First run downloads the sample and pretrained weights."""
 
-import importlib.util
+import json
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
-from opensight.vision import Detection, OpenVocabulary
+from opensight.vision import Detection
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -15,64 +15,112 @@ def test_detection_center():
     assert Detection("truck", 0.9, (0, 2, 20, 30)).center == (10, 16)
 
 
-def test_prompt_validation_and_suppression():
-    torch = pytest.importorskip("torch")
-    pytest.importorskip("torchvision")
-    image = pytest.importorskip("PIL.Image")
-    from types import SimpleNamespace
-
-    class Inputs(dict):
-        def to(self, device):
-            return self
-
-    model = OpenVocabulary.__new__(OpenVocabulary)
-    model.device = "cpu"
-    model.processor = lambda **kwargs: Inputs()
-    model.model = lambda: SimpleNamespace(
-        logits=torch.tensor([[[0.0, 5.0], [0.0, 4.0], [-5.0, -4.0]]]),
-        pred_boxes=torch.tensor(
-            [[[0.5, 0.5, 0.2, 0.4], [0.5, 0.5, 0.2, 0.4], [0.2, 0.2, 0.1, 0.1]]]
-        ),
-    )
-    im = image.new("RGB", (200, 100))
-    with pytest.raises(ValueError):
-        model.locate(im, [])
-    result = model.locate(im, ["car", "truck"])
-    assert len(result) == 1
-    assert result[0].label == "truck"
-    assert result[0].xyxy == pytest.approx([80, 30, 120, 70])
-
-
-def test_cpu_ssl(tmp_path):
-    torch = pytest.importorskip("torch")
+@pytest.fixture(scope="module")
+def sample():
     pytest.importorskip("cv2")
-    path = tmp_path / "encoder.pt"
+    pytest.importorskip("torch")
+    pytest.importorskip("requests")
+    from opensight.sample import sample_video
+
+    return sample_video()
+
+
+def test_prompt_validation_and_suppression(sample):
+    import cv2
+    import torch
+    from PIL import Image
+
+    pytest.importorskip("open_clip")
+    from opensight.vision import TrafficVision
+
+    torch.set_num_threads(4)
+    cap = cv2.VideoCapture(str(sample))
+    ok, im = cap.read()
+    cap.release()
+    assert ok
+    rgb = Image.fromarray(im[:, :, ::-1])
+    model = TrafficVision(backend="mobileclip")
+    with pytest.raises(ValueError):
+        model.classify(rgb, [], [])
+    found = model.locate(rgb, ["car", "truck", "pedestrian", "motorbike", "obstacle"])
+    assert any(d.label == "car" and d.score > 0 for d in found)
+    assert all(0 <= d.xyxy[0] < d.xyxy[2] <= rgb.width for d in found)
+    fallback = TrafficVision(backend="torchvision")
+    assert fallback.locate(rgb, ["car"])
+    assert not fallback.locate(rgb, ["fictional traffic light class"])
+
+
+def test_cpu_ssl(sample, tmp_path):
+    import cv2
+    import torch
+    from opensight.encoder import Appearance
+    from PIL import Image
+
+    folder = tmp_path / "drive"
+    folder.mkdir()
+    import shutil
+
+    shutil.copyfile(sample, folder / "real.mp4")
+    out = tmp_path / "model.pt"
     subprocess.run(
-        [sys.executable, str(ROOT / "train/train_ssl.py"), "--smoke", "--out", str(path)],
+        [
+            sys.executable,
+            str(ROOT / "train/train_ssl.py"),
+            str(folder),
+            "--smoke",
+            "--out",
+            str(out),
+        ],
         check=True,
-        timeout=120,
+        timeout=180,
     )
-    checkpoint = torch.load(path, weights_only=True, map_location="cpu")
-    assert checkpoint["steps"] == 3
+    checkpoint = torch.load(out, weights_only=True, map_location="cpu")
+    assert checkpoint["steps"] == 3 and checkpoint["optimizer"]["state"] and checkpoint["predictor"]
     assert all(torch.isfinite(x).all() for x in checkpoint["encoder"].values())
-
-
-def test_video(tmp_path):
-    cv2 = pytest.importorskip("cv2")
-    if not importlib.util.find_spec("imageio_ffmpeg"):
-        pytest.skip("Install the video extra")
-    path = tmp_path / "test.mp4"
-    subprocess.run(
-        [sys.executable, str(ROOT / "examples/demo_video.py"), "--output", str(path)],
-        check=True,
-        timeout=90,
+    cap = cv2.VideoCapture(str(sample))
+    ok, image = cap.read()
+    cap.release()
+    assert ok
+    vec = Appearance(out)(
+        Image.fromarray(image[:, :, ::-1]),
+        [Detection("car", 1, (324, 240, 410, 330)), Detection("car", 1, (749, 253, 836, 323))],
     )
-    cap = cv2.VideoCapture(str(path))
-    try:
-        assert int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) == 94
-        cap.set(cv2.CAP_PROP_POS_FRAMES, 58)
-        ok, frame = cap.read()
-        assert ok and frame.shape == (460, 1280, 3)
-        assert frame[76, 660, 2] > 200
-    finally:
-        cap.release()
+    assert len(vec[0]) == 768 and vec[0] != vec[1]
+
+
+def test_video(sample, tmp_path):
+    import cv2
+    from PIL import Image
+
+    pytest.importorskip("imageio_ffmpeg")
+    pytest.importorskip("torchvision")
+    mp4 = tmp_path / "street.mp4"
+    gif = tmp_path / "preview.gif"
+    log = tmp_path / "frames.jsonl"
+    subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "examples/demo_video.py"),
+            "--backend",
+            "torchvision",
+            "--limit",
+            "45",
+            "--output",
+            str(mp4),
+            "--gif",
+            str(gif),
+            "--log",
+            str(log),
+        ],
+        check=True,
+        timeout=300,
+    )
+    rows = [json.loads(row) for row in log.read_text().splitlines()]
+    assert len(rows) == 45 and any(row["calibrated"] and row["mature"] for row in rows)
+    cap = cv2.VideoCapture(str(mp4))
+    assert cap.get(7) == 45
+    ok, frame = cap.read()
+    cap.release()
+    assert ok and frame.shape == (590, 1280, 3)
+    with Image.open(gif) as preview:
+        assert preview.n_frames > 1 and preview.width == 720

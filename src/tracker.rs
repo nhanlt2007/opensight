@@ -23,6 +23,8 @@ struct Track {
     y: [f64; 3],
     p: Matrix,
     missed: usize,
+    detection: Option<usize>,
+    appearance: Vec<f32>,
 }
 impl Track {
     fn new(id: u64, (x, y): Point) -> Self {
@@ -32,17 +34,24 @@ impl Track {
             y: [y, 0., 0.],
             p: [[1., 0., 0.], [0., 10000., 0.], [0., 0., 100.]],
             missed: 0,
+            detection: None,
+            appearance: vec![],
         }
     }
-    fn predict(&mut self, dt: f64) {
+    fn predict(&mut self, dt: f64, velocity_only: bool) {
         let f = [[1., dt, dt * dt / 2.], [0., 1., dt], [0., 0., 1.]];
         self.x = f.map(|row| dot(row, self.x));
         self.y = f.map(|row| dot(row, self.y));
         let fp = mul(f, self.p);
         // Discrete independent jerk perturbations.
-        let g = [dt.powi(3) / 6., dt * dt / 2., dt];
+        let g = if velocity_only {
+            [0.5 * dt * dt, dt, 0.]
+        } else {
+            [dt.powi(3) / 6., dt * dt / 2., dt]
+        };
         self.p = from_fn(|i| from_fn(|j| dot(fp[i], f[j]) + 25. * g[i] * g[j]));
         self.missed += 1;
+        self.detection = None;
     }
     fn correct(&mut self, (x, y): Point) {
         let (dx, dy) = (x - self.x[0], y - self.y[0]);
@@ -88,6 +97,8 @@ pub fn quantile(mut scores: Vec<f64>, alpha: f64) -> Result<f64, &'static str> {
 
 pub struct Output {
     pub tracks: Vec<State>,
+    pub matches: Vec<Option<usize>>,
+    pub overlaps: Vec<(u64, u64, f64)>,
     pub tubes: Vec<Tube>,
     pub risks: Vec<Risk>,
 }
@@ -97,6 +108,7 @@ pub struct Engine {
     pub steps: usize,
     pub alpha: f64,
     pub q: Option<f64>,
+    pub velocity_only: bool,
     gate: f64,
     radius: f64,
     max_missing: usize,
@@ -128,6 +140,7 @@ impl Engine {
             steps,
             alpha,
             q: None,
+            velocity_only: false,
             gate,
             radius,
             max_missing,
@@ -139,19 +152,61 @@ impl Engine {
         self.tracks.clear();
         self.next_id = 1;
     }
-    pub fn update(&mut self, mut pts: Vec<Point>) -> Result<Output, &'static str> {
+    pub fn update(&mut self, pts: Vec<Point>) -> Result<Output, &'static str> {
+        self.associate(pts, vec![])
+    }
+    pub fn associate(
+        &mut self,
+        pts: Vec<Point>,
+        mut features: Vec<Vec<f32>>,
+    ) -> Result<Output, &'static str> {
+        if let Some(first) = features.first() {
+            let dim = first.len();
+            if features.len() != pts.len()
+                || !(1..=2048).contains(&dim)
+                || self
+                    .tracks
+                    .iter()
+                    .any(|t| !t.appearance.is_empty() && t.appearance.len() != dim)
+            {
+                return Err("one consistent 1..2048 dimensional feature per center required");
+            }
+            for f in &mut features {
+                let norm = f.iter().map(|x| x * x).sum::<f32>().sqrt();
+                if f.len() != dim || !norm.is_finite() || norm < 1e-8 {
+                    return Err("invalid appearance vector");
+                }
+                for v in f {
+                    *v /= norm;
+                }
+            }
+        }
+
         if pts.len() > MAX_TRACKS {
             return Err("at most 2048 detections per frame");
         }
-        pts.retain(|&(x, y)| x.abs() <= 1e9 && y.abs() <= 1e9);
+
         let mut tracks = self.tracks.clone();
         let mut edges = Vec::new();
         for (i, tr) in tracks.iter_mut().enumerate() {
-            tr.predict(self.dt);
+            tr.predict(self.dt, self.velocity_only);
             for (j, &(x, y)) in pts.iter().enumerate() {
+                if x.abs() > 1e9 || y.abs() > 1e9 {
+                    continue;
+                }
                 let d = (x - tr.x[0]).powi(2) + (y - tr.y[0]).powi(2);
                 if d <= self.gate * self.gate {
-                    edges.push((d, i, j));
+                    let mut cost = d;
+                    if !tr.appearance.is_empty() && !features.is_empty() {
+                        let cosine = tr
+                            .appearance
+                            .iter()
+                            .zip(&features[j])
+                            .map(|(a, b)| a * b)
+                            .sum::<f32>();
+                        cost += self.gate.powi(2) * f64::from((1. - cosine).clamp(0., 2.));
+                    }
+                    edges.push((cost, i, j));
                 }
             }
         }
@@ -161,17 +216,33 @@ impl Engine {
         for (_, i, j) in edges {
             if tracks[i].missed > 0 && !used[j] {
                 tracks[i].correct(pts[j]);
+                tracks[i].detection = Some(j);
+                if !features.is_empty() {
+                    tracks[i].appearance = std::mem::take(&mut features[j]);
+                }
                 used[j] = true;
             }
         }
         tracks.retain(|t| t.missed <= self.max_missing);
         let mut next = self.next_id;
-        for (p, taken) in pts.into_iter().zip(used) {
+        for (j, (p, taken)) in pts.into_iter().zip(used).enumerate() {
+            if !(p.0.abs() <= 1e9 && p.1.abs() <= 1e9) {
+                continue;
+            }
             if !taken {
                 if tracks.len() == MAX_TRACKS {
                     return Err("too many active tracks; lower max_missing or increase gate");
                 }
-                tracks.push(Track::new(next, p));
+                let mut tr = Track::new(next, p);
+                if self.velocity_only {
+                    tr.p[2][2] = 0.;
+                    tr.p[1][1] = 160000.;
+                }
+                tr.detection = Some(j);
+                if !features.is_empty() {
+                    tr.appearance = std::mem::take(&mut features[j]);
+                }
+                tracks.push(tr);
                 next = next.checked_add(1).ok_or("ID overflow")?;
             }
         }
@@ -184,7 +255,11 @@ impl Engine {
                 (1..=self.steps)
                     .map(|i| {
                         let t = i as f64 * self.dt;
-                        let (x, y) = tr.at(t);
+                        let (x, y) = if self.velocity_only {
+                            (tr.x[0] + t * tr.x[1], tr.y[0] + t * tr.y[1])
+                        } else {
+                            tr.at(t)
+                        };
                         (x, y, self.q.map(|q| q * (1. + t * t)))
                     })
                     .collect()
@@ -193,27 +268,48 @@ impl Engine {
         let horizon = self.dt * self.steps as f64;
         let row = |i: usize| {
             let mut hits = Vec::new();
+            let mut overlaps = Vec::new();
             let a = &self.tracks[i];
             for (j, b) in self.tracks.iter().enumerate().skip(i + 1) {
+                // Compare both discs at the SAME future step. A spatial path crossing
+                // at different times is not a tube intersection.
+                if let Some(q) = self.q {
+                    let r = 2. * (self.radius + q * (1. + horizon * horizon));
+                    let reachable = |x: [f64; 3], y: [f64; 3]| {
+                        (x[0] - y[0]).abs()
+                            <= r + horizon * (x[1] - y[1]).abs()
+                                + 0.5 * horizon * horizon * (x[2] - y[2]).abs()
+                    };
+                    if reachable(a.x, b.x) && reachable(a.y, b.y) {
+                        if let Some(step) = tubes[i].iter().zip(&tubes[j]).position(|(u, v)| {
+                            let limit = 2. * (self.radius + u.2.unwrap_or_default());
+                            (u.0 - v.0).powi(2) + (u.1 - v.1).powi(2) <= limit * limit
+                        }) {
+                            overlaps.push((a.id, b.id, (step + 1) as f64 * self.dt));
+                        }
+                    }
+                }
                 if let Some(t) = contact(a, b, &tubes[i], &tubes[j], 2. * self.radius, self.dt) {
                     hits.push((a.id, b.id, t, 1. / (1. + t / horizon)));
                 }
             }
-            hits
+            (hits, overlaps)
         };
         let indices = 0..self.tracks.len();
-        let risks = if indices.len() >= 64 {
-            indices
-                .into_par_iter()
-                .map(row)
-                .collect::<Vec<_>>()
-                .into_iter()
-                .flatten()
-                .collect()
+        let rows: Vec<_> = if indices.len() >= 64 {
+            indices.into_par_iter().map(row).collect()
         } else {
-            indices.flat_map(row).collect()
+            indices.map(row).collect()
         };
+        let mut risks = Vec::new();
+        let mut overlaps = Vec::new();
+        for (contacts, intersections) in rows {
+            risks.extend(contacts);
+            overlaps.extend(intersections);
+        }
         Ok(Output {
+            matches: self.tracks.iter().map(|tr| tr.detection).collect(),
+            overlaps,
             tracks: self.tracks.iter().map(Track::state).collect(),
             tubes,
             risks,
@@ -270,7 +366,7 @@ mod tests {
         let mut t = Track::new(1, (0., 0.));
         for i in 1..=200 {
             let s = i as f64 / 20.;
-            t.predict(0.05);
+            t.predict(0.05, false);
             t.correct((s * s, 3. * s));
         }
         assert!((t.at(1.).0 - 121.).abs() < 0.01);

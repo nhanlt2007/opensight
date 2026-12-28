@@ -20,3 +20,9 @@ identifying footage or model files in issues. Security fixes target main.
 This is a research prototype. Forecasts are in the image plane. Perspective, camera motion,
 occlusion and detection errors may create spurious alerts or hide hazards. Never use these
 outputs for driving, emergency response, safety-critical decisions or control.
+
+The default preview requests a fixed byte range and checks its SHA-256 before decoding.
+MobileCLIP uses a pinned safetensors revision. Torchvision downloads its own pretrained detector.
+Use only trusted local checkpoints with the optional appearance encoder. Treat calibration files
+as data from a trusted operator. Their schema and identifiers cannot attest to label quality.
+Camera-specific projection and replay of one dataset do not establish collision reliability.

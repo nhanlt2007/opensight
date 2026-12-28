@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "opensight"
-version = "0.1.0"
+version = "0.2.0"
 description = "Self-supervised open-world vision and conformal trajectory prediction with Rust"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -12,10 +12,11 @@ license = "MIT"
 
 [project.optional-dependencies]
 test = ["pytest>=8", "numpy>=1.26"]
-video = ["opencv-python>=4.9", "numpy>=1.26", "imageio-ffmpeg>=0.5"]
-train = ["torch>=2.6", "opencv-python>=4.9", "numpy>=1.26"]
-vision = ["torch>=2.6", "torchvision>=0.21", "transformers>=5.0,<6", "pillow>=10", "safetensors>=0.5"]
-compare = ["ultralytics>=8.4,<9", "lap>=0.5.12"]
+video = ["torch>=2.6", "torchvision>=0.21", "requests>=2.32", "pillow>=10", "opencv-python>=4.9", "numpy>=1.26", "imageio-ffmpeg>=0.5"]
+train = ["pillow>=10", "requests>=2.32", "torch>=2.6", "opencv-python>=4.9", "numpy>=1.26"]
+vision = ["open_clip_torch>=3.0,<5", "timm>=1.0.15", "torch>=2.6", "torchvision>=0.21", "transformers>=5.0,<6", "pillow>=10", "safetensors>=0.5"]
+evaluation = ["scipy>=1.11"]
+compare = ["scipy>=1.11", "ultralytics>=8.4,<9", "lap>=0.5.12"]
 
 [project.urls]
 Repository = "https://github.com/nhanlt2007/opensight"

@@ -1,4 +1,4 @@
-"""Recreate RESULTS.md using deterministic paths and an optional public traffic clip."""
+"""Recreate BASELINES.md using deterministic paths and an optional public traffic clip."""
 
 import argparse
 import hashlib
@@ -172,7 +172,7 @@ def main():
     p.add_argument("--video", type=Path)
     p.add_argument("--models", type=Path)
     p.add_argument("--cpu", default=platform.machine())
-    p.add_argument("--out", type=Path, default=Path(__file__).with_name("RESULTS.md"))
+    p.add_argument("--out", type=Path, default=Path(__file__).with_name("BASELINES.md"))
     args = p.parse_args()
     if bool(args.video) != bool(args.models):
         p.error("Supply both --video and --models for the full run")
