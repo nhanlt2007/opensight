@@ -2,11 +2,12 @@ import math
 import random
 
 import pytest
-
 from opensight import ConformalTracker
 
 
-@pytest.mark.parametrize("kw", [{"dt": 0}, {"alpha": 1}, {"steps": 0}, {"gate": math.nan}, {"radius": -1}])
+@pytest.mark.parametrize(
+    "kw", [{"dt": 0}, {"alpha": 1}, {"steps": 0}, {"gate": math.nan}, {"radius": -1}]
+)
 def test_invalid(kw):
     with pytest.raises(ValueError):
         ConformalTracker(**kw)

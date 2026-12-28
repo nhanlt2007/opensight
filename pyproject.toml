@@ -12,9 +12,20 @@ license = "MIT"
 
 [project.optional-dependencies]
 test = ["pytest>=8", "numpy>=1.26"]
+video = ["opencv-python>=4.9", "numpy>=1.26", "imageio-ffmpeg>=0.5"]
+train = ["torch>=2.6", "opencv-python>=4.9", "numpy>=1.26"]
+vision = ["torch>=2.6", "torchvision>=0.21", "transformers>=5.0,<6", "pillow>=10", "safetensors>=0.5"]
+compare = ["ultralytics>=8.4,<9", "lap>=0.5.12"]
+
+[project.urls]
+Repository = "https://github.com/nhanlt2007/opensight"
+Issues = "https://github.com/nhanlt2007/opensight/issues"
 
 [tool.maturin]
 python-source = "python"
 module-name = "opensight._core"
 features = ["pyo3/extension-module"]
 profile = "release"
+
+[tool.ruff]
+line-length = 100

@@ -1,4 +1,5 @@
 """Deterministic synthetic measurements, without video decoding or detection."""
+
 import time
 
 import numpy as np
@@ -10,8 +11,9 @@ def crossing():
     lanes = np.linspace(-320, 320, 64)
     for i in range(660):
         offsets = (i - 330) * np.linspace(0.9, 1.3, 64)
-        points = np.vstack((np.column_stack((offsets, lanes)),
-                            np.column_stack((lanes + 0.3, -offsets))))
+        points = np.vstack(
+            (np.column_stack((offsets, lanes)), np.column_stack((lanes + 0.3, -offsets)))
+        )
         rng.shuffle(points)
         yield list(map(tuple, points.tolist()))
 
@@ -52,5 +54,8 @@ def measure():
 
 if __name__ == "__main__":
     speed, hits = measure()
-    print("128 centers / 75 steps: %.1f FPS, mean %.4f ms, p95 %.4f ms, tracks %d-%d" % speed)
+    fps, mean, p95, minimum, maximum = speed
+    print(
+        f"128 centers / 75 steps: {fps:.1f} FPS, mean {mean:.4f} ms, p95 {p95:.4f} ms, tracks {minimum}-{maximum}"
+    )
     print(f"Simultaneous coverage: {hits}/2000 ({hits / 20:.2f}%)")
