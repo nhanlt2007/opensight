@@ -142,6 +142,7 @@ model.load_state_dict(checkpoint["encoder"])
 
 ```sh
 python benchmarks/run_benchmarks.py --out synthetic.md
+python benchmarks/stress.py
 python -m pip install -e ".[test,video,vision,compare]"
 mkdir -p data
 curl -fL https://media.roboflow.com/supervision/video-examples/vehicles.mp4 -o data/vehicles.mp4
