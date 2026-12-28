@@ -34,6 +34,7 @@ class MetricSession:
         calibrated=True,
         policy="guarded",
         social=None,
+        context=False,
     ):
         if not 1 <= fps <= 120:
             raise ValueError("Require FPS in [1,120]")
@@ -43,7 +44,12 @@ class MetricSession:
         self.social = social if social is not None else SocialConfig(enabled=not moving)
         if self.social.enabled and moving:
             raise ValueError("Social scores require a fixed camera")
-        self.conflict = None if moving else ConflictNet()
+        if context and (moving or not self.social.enabled or policy != "guarded"):
+            raise ValueError(
+                "Context verification requires fixed-camera guarded with social enabled"
+            )
+        self.context = context
+        self.conflict = None if moving else ConflictNet(verify=context)
         self.worker = ThreadPoolExecutor(1, thread_name_prefix="cctv") if self.conflict else None
         self.fps = fps
         self.steps = round(2 * fps)
@@ -166,6 +172,7 @@ class MetricSession:
             {
                 "collision_policy": self.policy if self.conflict else "dashcam",
                 "motion_peaks": motion,
+                "context_verification": self.context,
                 "social_pairs": pairs,
                 "metric_contacts": contacts,
                 "time_s": round(ts, 5),

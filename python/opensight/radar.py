@@ -208,8 +208,10 @@ class Radar:
             x = 26 + i * 10
             polygon(board, [(x, 53), (x + 6, 53), (x + 16, 27), (x + 10, 27)], GREEN)
         label(board, "OPENSIGHT", 78, 53, WHITE, 0.94, 2)
-        label(board, "/  05.1", 262, 51, GRAY, 0.63)
-        policy = report["collision_policy"].upper()
+        label(board, "/  06.0", 262, 51, GRAY, 0.63)
+        policy = (
+            "CONTEXT" if report.get("context_verification") else report["collision_policy"].upper()
+        )
         label(
             board, f"{policy}   /   IMM + ACI", 375, 50, GOLD if policy == "REVIEW" else GRAY, 0.55
         )

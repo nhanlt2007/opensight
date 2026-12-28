@@ -36,6 +36,10 @@ A small supervised network processes eight past motion slices from two image res
 
 A fixed-view collision in `alerts` has a normalized image point, a score and a source field. The motion horizon of 1.1 s is the positive training interval. Only a nearby geometric contact supplies IDs and an estimated TTC. A motion-only alert has an empty ID list and no TTC. The image marker locates that forecast. A score has no probability interpretation. `metric_contacts` and `motion_peaks` are intermediate evidence. Peaks occur only at inference updates. The webhook cooldown groups all motion-only alerts of the same kind for two seconds. Clip-level recall measures the raw JSONL stream before this cooldown.
 
+### Experimental local verification
+
+Pass `--context` with fixed-camera guarded to check spatial motion patterns before accepting a warning. This can both suppress and add warnings. The [independent evaluation](../benchmarks/RESULTS.md) showed no net gain in localized hits and more flagged high-angle negatives. It remains disabled by default. See [architecture and training](context.md) for score semantics and restrictions.
+
 ## What a warning means
 
 * **Metric contact** requires positive predicted time to contact below 1.5 seconds. For pairs, use radius 1 m per object, closing speed ≥1.25 m/s, peak pair speed ≥2 m/s and a 30 ms exclusion for existing contact. For the legacy contact bonus in fixed views, at least one box center must move a quarter of a box dimension in normalized image coordinates over a window of up to 0.4 s. Two consecutive candidate frames are required. Balanced, review and legacy guarded can use this bonus. The new guarded policy uses the separate pair tests above. On dashcams this rule directly triggers collision warnings. A perspective error or identity switch can still produce an alert.

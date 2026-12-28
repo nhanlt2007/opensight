@@ -86,6 +86,11 @@ def main(argv=None):
         default="guarded",
         help="Fixed CCTV only. Review is noisy and intended for offline inspection.",
     )
+    g.add_argument(
+        "--context",
+        action="store_true",
+        help="Experimental local verification for fixed-camera guarded",
+    )
     g.add_argument("--no-social", action="store_true", help="Use the v0.5.0 collision rule")
     g.add_argument("--social-config", type=Path, help="Fixed-camera SocialConfig JSON")
     g.add_argument("--jsonl", type=Path)
@@ -117,6 +122,8 @@ def main(argv=None):
         )
     except (ValueError, TypeError, OSError) as exc:
         p.error(str(exc))
+    if a.context and (a.dashcam or not social.enabled or a.policy != "guarded"):
+        p.error("--context requires fixed-camera guarded with social enabled")
     if a.dashcam and a.policy != "guarded":
         p.error("Collision policies require a fixed camera")
     if a.direction and not 0 < sum(v * v for v in a.direction) < float("inf"):
@@ -146,7 +153,12 @@ def main(argv=None):
     n = alerts = 0
     try:
         session = MetricSession(
-            fps, direction=a.direction, moving=a.dashcam, policy=a.policy, social=social
+            fps,
+            direction=a.direction,
+            moving=a.dashcam,
+            policy=a.policy,
+            social=social,
+            context=a.context,
         )
         notifier = Notifications(url, a.bell)
         for path in targets:

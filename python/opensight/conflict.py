@@ -4,6 +4,7 @@ from collections import deque
 
 import numpy as np
 
+from .context import ContextVerifier, confirmation
 from .social import SocialConfig
 
 LAGS = 8
@@ -85,7 +86,7 @@ def peaks(logits):
 
 
 class ConflictNet:
-    def __init__(self):
+    def __init__(self, verify=False):
         from pathlib import Path
 
         import onnxruntime as ort
@@ -96,6 +97,7 @@ class ConflictNet:
         self.net = ort.InferenceSession(
             str(Path(__file__).with_name("conflict.onnx")), opts, providers=["CPUExecutionProvider"]
         )
+        self.verifier = ContextVerifier() if verify else None
         self.history = MotionHistory()
         self.zoom = MotionHistory(2)
         self.previous = []
@@ -117,6 +119,8 @@ class ConflictNet:
         if state is None or zoom is None:
             if not self.history.history or not self.zoom.history:
                 self.previous = []
+                if self.verifier:
+                    self.verifier.history.clear()
             return []
         small = cv2.resize(self.predict(state), (64, 36), interpolation=cv2.INTER_CUBIC)
         large = self.predict(zoom)
@@ -132,6 +136,8 @@ class ConflictNet:
             if p["logit"] > 0.0:
                 p["convergence"] = flow_convergence(zoom[-3:-1], u, v)
             p["score"] = 0.63 * p["logit"] + 0.25 * max(0.0, prev) + 0.12 * other
+        if self.verifier:
+            self.verifier.update(candidates, state, zoom, ts)
         self.previous = candidates
         return candidates
 
@@ -210,7 +216,11 @@ def guarded_conflict(peak, config):
         and prior >= 0.5
     )
     persistent = score >= config.standalone_threshold and prior >= 2.75
-    if not (supported or opposed or persistent):
+    verified = "context" in peak
+    if verified and peak["context"] <= 0:
+        return None
+    extra = confirmation(peak) if verified else 0.0
+    if not (supported or opposed or persistent or extra >= 1.0):
         return None
     event = {
         "kind": COLLISION,
@@ -220,6 +230,10 @@ def guarded_conflict(peak, config):
         "evidence": score,
         **peak,
     }
+    if verified:
+        event["context_rank"] = extra
+        if not (supported or opposed or persistent):
+            event["source"] = "motion+context"
     if supported:
         event.update(ids=pair["ids"], source="motion+social", evidence=score + peak["support"])
         if pair["ttc"] is not None:

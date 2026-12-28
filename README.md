@@ -1,4 +1,4 @@
-# OpenSight · v0.5.1
+# OpenSight · v0.6.0
 
 ![Real highway video with radar, estimated ground velocities and two-second forecasts](assets/demo_preview.gif)
 
@@ -12,28 +12,29 @@ The GIF uses **review** on ordinary UA-DETRAC highway traffic. A red candidate i
 
 [Tiếng Việt](docs/vi.md) · [Benchmarks and failures](benchmarks/RESULTS.md) · [Guard](docs/guard.md) · [Rust API](docs/core.md) · [Security](SECURITY.md)
 
-## CCTV results
+## What changed in 0.6.0
 
-The Rust tracker now scores how quickly two vehicles approach, how their headings differ and whether their uncertainty tubes overlap at the same future time. Fixed-camera `guarded` combines this score with recent video motion. Use `review` only to collect candidates for manual inspection.
+The [91-miss audit](benchmarks/real/v06/misses.csv) traces each previous failure to the first missing condition. A new optional [local motion verifier](docs/context.md) checks candidate impacts using eight motion slices at two scales. It recovered seven development cases, but gained two and lost two on new sources. **Guarded keeps the 0.5.1 rule by default.**
 
-| Fixed camera | Localized hits within 1.5 s | Normal videos flagged |
-|---|---:|---:|
-| v0.5.0 guarded | 23/112 | 23/66 |
-| v0.5.1 guarded (default) | 21/112 | 3/66 |
-| review (both versions) | 85/112 | 64/66 |
+| Fixed-camera evaluation | Guarded | Guarded + `--context` | Review |
+|---|---:|---:|---:|
+| Correct locations on 64 new crashes | 20/64 | 20/64 | 51/64 |
+| New elevated highway clips flagged | 1/18 | 3/18 | 18/18 |
+| Correct locations on 112 development crashes | 21/112 | 28/112 | 85/112 |
+| Previously seen normal roundabout clips flagged | 3/66 | 1/66 | 64/66 |
 
-A hit needs a warning inside the labeled impact box before impact. One collision warning anywhere in a normal video flags the entire clip. These videos informed threshold development. [The paired benchmark](benchmarks/RESULTS.md) gives the full protocol, raw timings and results with the pair evidence removed.
+A hit needs a warning inside the impact rectangle during the preceding 1.5 s. One collision warning anywhere flags a normal clip. The [full evaluation](benchmarks/RESULTS.md) covers 403 videos, including separate pre-event controls and moving-camera stress tests. The new elevated subset is small and contains repeated scenes.
 
-On an Apple M5 Pro CPU the 128-track metric core completed its median 600-update run in 71,815,802 ns. One 200-frame guarded MP4 export ran at 75.69969344936014 FPS including rendering and encoding. 52 frames took longer than 16.67 ms. The [timings](benchmarks/RESULTS.md#rust-core-at-128-tracks) separate core speed from video throughput.
+On an Apple M5 Pro CPU, three MP4 exports of a 1280×720 highway clip gave median throughput of **64.3988271860093 FPS** with guarded and **61.616549928632644 FPS** with verification. Individual frames still exceeded 16.67 ms. [Raw timings](benchmarks/real/v06/speed.csv) include rendering and encoding.
 
-**Research only. Do not use for driving decisions.** No evaluated mode reached both >60% recall and ≤5% false alarms per video.
+**Research only. Do not use for driving decisions.** No measured configuration achieved both >60% recall and <5% false alarms on independent footage. The default detected just 1/16 new rear-end impacts.
 
 ## Run the radar
 
 Use a fresh Python 3.12 or 3.13 virtual environment with stable Rust and a native linker. One-time preparation downloads and verifies the upstream checkpoints, then exports two CPU graphs.
 
 ```sh
-git clone --branch v0.5.1 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.6.0 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m venv .venv
 source .venv/bin/activate
@@ -51,6 +52,7 @@ On Windows PowerShell activate with `.venv\Scripts\Activate.ps1`. No input file 
 
 ```sh
 opensight guard --source traffic.mp4 --jsonl runs/traffic.jsonl --record runs/hud.mp4
+opensight guard --source traffic.mp4 --context --jsonl runs/experimental.jsonl
 opensight guard --source dashcam.mp4 --dashcam --show --bell
 opensight guard --source 0 --show
 opensight guard --source env:CAMERA_URL --webhook-env ALERT_URL --jsonl runs/live.jsonl
@@ -142,7 +144,7 @@ The optional `--encoder` extracts patch features for each real crop. Rust uses c
 
 ## Roadmap
 
-1. Freeze thresholds and evaluate on new, camera-disjoint normal and crash video, with a breakdown by visibility and impact type.
+1. Measure how often the proposal network finds rear-end impacts. Test relative longitudinal speed and braking cues on a new camera-disjoint set.
 2. Improve pair recovery through occlusion and measure how often the predicted vehicle IDs match the actual participants.
 3. Validate range against surveyed camera geometry and measure tail latency on additional CPUs.
 
@@ -151,7 +153,7 @@ The optional `--encoder` extracts patch features for each real crop. Rust uses c
 ```sh
 cargo test --locked
 python -m pytest -v
-python -m benchmarks.real.compare_social benchmarks/real/social/before benchmarks/real/social/after
+python -m benchmarks.real.context_report
 cargo clippy --locked --all-targets -- -D warnings
 python benchmarks/motion.py
 python benchmarks/stress.py

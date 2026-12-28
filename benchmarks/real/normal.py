@@ -85,7 +85,10 @@ def download(root):
     r = requests.get(BASE + "annotations/roundabout_vau_category_qa_pairs.json", timeout=30)
     r.raise_for_status()
     (root / "categories.json").write_bytes(r.content)
-    names = normals(root)
+    download_members(root, normals(root))
+
+
+def download_members(root, names):
     tail = Ranges()
     tail.seek(LENGTH - 131072)
     tail.read()

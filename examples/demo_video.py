@@ -250,7 +250,9 @@ def metric_demo(args):
     if not cap.isOpened():
         raise ValueError("Cannot open video")
     fps = cap.get(5)
-    session = MetricSession(fps, direction=args.direction, policy=args.policy or "guarded")
+    session = MetricSession(
+        fps, direction=args.direction, policy=args.policy or "guarded", context=args.context
+    )
     view = Radar()
     count = warnings = peak = available = 0
     times = []
@@ -328,6 +330,9 @@ def main():
         choices=("guarded", "balanced", "review"),
         help="Collision policy for the metric HUD",
     )
+    p.add_argument(
+        "--context", action="store_true", help="Experimental guarded verification in metric mode"
+    )
     p.add_argument("--input", type=Path)
     p.add_argument("--output", type=Path, default=Path("output_demo.mp4"))
     p.add_argument("--gif", type=Path, default=Path("assets/demo_preview.gif"))
@@ -374,6 +379,8 @@ def main():
         if y
     ):
         p.error("Input and output paths must be distinct")
+    if args.context and (args.backend != "metric" or args.policy not in (None, "guarded")):
+        p.error("--context requires metric mode and the guarded policy")
     if args.backend == "metric":
         if args.encoder or args.query or args.rule or args.camera or args.calibration:
             p.error("Metric uses the exported vocabulary, automatic plane and guard rules")
