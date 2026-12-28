@@ -1,0 +1,80 @@
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+mod tracker;
+use pyo3::{exceptions::PyValueError, prelude::*};
+use tracker::{quantile, Engine, Output, Point, Risk, State, Tube};
+
+/// Snapshot. Only requested columns are converted to Python lists.
+#[pyclass(frozen, module = "opensight._core")]
+struct Frame(Output);
+#[pymethods]
+impl Frame {
+    #[getter]
+    fn tracks(&self) -> &Vec<State> {
+        &self.0.tracks
+    }
+    #[getter]
+    fn tubes(&self) -> &Vec<Tube> {
+        &self.0.tubes
+    }
+    #[getter]
+    fn risks(&self) -> &Vec<Risk> {
+        &self.0.risks
+    }
+}
+
+/// Constant acceleration tracker with fixed sampling interval in seconds.
+#[pyclass(module = "opensight._core")]
+struct ConformalTracker(Engine);
+
+#[pymethods]
+impl ConformalTracker {
+    #[new]
+    #[pyo3(signature=(*,dt=1.0/30.0,steps=75,alpha=0.05,gate=30.0,radius=5.0,max_missing=5))]
+    fn new(
+        dt: f64,
+        steps: usize,
+        alpha: f64,
+        gate: f64,
+        radius: f64,
+        max_missing: usize,
+    ) -> PyResult<Self> {
+        Engine::new(dt, steps, alpha, gate, radius, max_missing)
+            .map(Self)
+            .map_err(PyValueError::new_err)
+    }
+    /// Pass one list of (x, y) centers per frame, including [] on dropped frames.
+    fn update(&mut self, py: Python<'_>, centers: Vec<Point>) -> PyResult<Frame> {
+        py.detach(|| self.0.update(centers))
+            .map(Frame)
+            .map_err(PyValueError::new_err)
+    }
+    /// Reset identities while retaining the fixed split-conformal calibration.
+    fn reset(&mut self) {
+        self.0.reset();
+    }
+    /// Each row contains Euclidean errors at steps 1..H for ONE held-out path.
+    fn calibrate(&mut self, errors: Vec<Vec<f64>>) -> PyResult<f64> {
+        let mut scores = Vec::with_capacity(errors.len());
+        for path in errors {
+            if path.len() != self.0.steps || path.iter().any(|x| !x.is_finite() || *x < 0.) {
+                return Err(PyValueError::new_err(
+                    "expected H finite nonnegative errors per trajectory",
+                ));
+            }
+            scores.push(
+                path.iter()
+                    .enumerate()
+                    .map(|(i, e)| e / (1. + ((i + 1) as f64 * self.0.dt).powi(2)))
+                    .fold(0., f64::max),
+            );
+        }
+        let q = quantile(scores, self.0.alpha).map_err(PyValueError::new_err)?;
+        self.0.q = Some(q);
+        Ok(q)
+    }
+}
+#[pymodule]
+fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<ConformalTracker>()?;
+    m.add_class::<Frame>()
+}
