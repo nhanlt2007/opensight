@@ -32,7 +32,7 @@ Detections are assigned to ground truth by one-to-one IoU matching at 0.5. Each 
 
 ## 3. Interpret the fallback
 
-Without a profile on local input, after a 25-observation warm-up, each continuous track can contribute one forecast compared with its next two seconds of detector positions. The CLI freezes a proxy radius after at least 39 distinct nonzero paths. Future frames never calibrate earlier overlays. While collecting, the CLI draws centerlines without uncertainty or high-risk alerts. The proxy uses noisy tracking output and cannot establish 95% coverage. The JSONL records whether radii are active. Its overlap list also includes immature tracks, while visible alerts require mature tracks.
+Without a profile on local input, after a 25-observation warm-up, each continuous track can contribute one forecast compared with its next two seconds of detector positions. After 39 distinct nonzero paths the CLI freezes a proxy calibration bank. The realtime backend can then adjust the radius using delayed feedback. Future frames never calibrate earlier overlays. During collection there are no tubes or road-plane TTC alerts. Independent screen-space rules remain active. The proxy uses noisy tracking output and cannot establish 95% coverage. The JSONL records whether radii are active. Its overlap list also includes immature tracks, while the road-plane TTC rule requires mature tracks.
 
 An image-space crossing can be a false positive caused by perspective. Monitor scene-specific alert rates and inspect footage before drawing conclusions. No operating threshold here is validated for road safety.
 
