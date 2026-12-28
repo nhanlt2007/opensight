@@ -7,6 +7,7 @@ import os
 import subprocess
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
 
@@ -272,26 +273,45 @@ def metric_demo(args):
             output_params=["-preset", "ultrafast", "-threads", "2", "-movflags", "+faststart"],
         )
         log = args.log.open("w") if args.log else None
+        # At most one render can overlap detection of the following frame.
+        # Durations include queue wait and pipe submission. Wall FPS includes flush.
         start_ns = time.perf_counter_ns()
+        completed = []
+
+        def render(tick, image, row, frame, live, tubes):
+            speed = (
+                (len(completed) - 1) / (completed[-1] - completed[0]) if len(completed) > 1 else 0
+            )
+            writer.send(view.draw(image, row, frame, live, tubes, speed))
+            if log:
+                print(json.dumps(row, allow_nan=False), file=log)
+            finish = time.perf_counter()
+            completed.append(finish)
+            if len(completed) > 31:
+                completed.pop(0)
+            return finish - tick
+
         try:
             writer.send(None)
-            while not args.limit or count < args.limit:
-                tick = time.perf_counter()
-                ok, image = cap.read()
-                if not ok:
-                    break
-                row, _, frame, live, tubes = session.step(
-                    image, cap.get(cv2.CAP_PROP_POS_MSEC) / 1000
-                )
-                speed = len(times[-30:]) / sum(times[-30:]) if times else 0
-                writer.send(view.draw(image, row, frame, live, tubes, speed))
-                if log:
-                    print(json.dumps(row, allow_nan=False), file=log)
-                peak = max(peak, len(live))
-                available += row["plane_support"] is not None
-                warnings += any(e["kind"] == "imminent_collision" for e in row["alerts"])
-                count += 1
-                times.append(time.perf_counter() - tick)
+            with ThreadPoolExecutor(1, thread_name_prefix="radar") as pool:
+                prior = None
+                while not args.limit or count < args.limit:
+                    tick = time.perf_counter()
+                    ok, image = cap.read()
+                    if not ok:
+                        break
+                    row, _, frame, live, tubes = session.step(
+                        image, cap.get(cv2.CAP_PROP_POS_MSEC) / 1000
+                    )
+                    if prior is not None:
+                        times.append(prior.result())
+                    prior = pool.submit(render, tick, image, row, frame, live, tubes)
+                    peak = max(peak, len(live))
+                    available += row["plane_support"] is not None
+                    warnings += any(e["kind"] == "imminent_collision" for e in row["alerts"])
+                    count += 1
+                if prior is not None:
+                    times.append(prior.result())
         finally:
             session.close()
             writer.close()

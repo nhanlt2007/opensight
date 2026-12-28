@@ -19,7 +19,7 @@ opensight guard --source cctv.mp4 --policy balanced --jsonl balanced.jsonl
 opensight guard --source cctv.mp4 --policy review --jsonl review.jsonl
 ```
 
-The default **guarded** policy requires a recent nearby motion peak and one of the three conditions below. **Balanced** and **review** retain their previous logit thresholds of 2.25 and 0.50, with a 0.5 bonus for a nearby metric contact. Review is intended for offline inspection. It flags most normal clips. Keep external notifications off for review. Dashcams use camera-relative estimates and reject other policies.
+The default **guarded** policy applies [local verification and rear contact checks](longitudinal.md) on fixed CCTV. Three inherited conditions below may support a decision when the local verifier agrees. The verifier can also admit weaker motion with sustained evidence or a confirmed rear approach. **Balanced** and **review** retain their previous logit thresholds of 2.25 and 0.50, with a 0.5 bonus for a nearby metric contact. Review is intended for offline inspection. It flags most normal clips. Keep external notifications off for review. Dashcams use camera-relative estimates and reject other policies.
 
 * **Motion with a metric pair** requires both tracks to be live, at least 0.16 s old (minimum three frames), a projected conflict within 0.08 normalized image distance and support no older than 0.15 s. The default minimum closing speed is 4.5 m/s. The current motion score must reach 1.5 with a recent score of at least 1.0. Risk needs to reach 0.68, relaxed by 0.08 at a motion score of 3 or more. Support discounts risk by distance and elapsed time. Weak motion below 2.75 requires support of 0.70 instead of 0.45.
 * **Motion with opposing flow** requires local motion vectors moving toward the same area, a score of 1.5, previous score of 0.5 and convergence of 2.5 (5 for weak motion). Flow uses the motion map in pixels per 100 ms.
@@ -34,11 +34,11 @@ opensight guard --source cctv.mp4 --no-social --jsonl legacy.jsonl
 
 A small supervised network processes eight past motion slices from two image resolutions, at up to 10 updates per second. Motion runs concurrently with detection. The caller waits for both branches on the current frame. A cut or time gap clears the motion history. A missing ground fit prevents metric contact estimation, while image motion can still produce a warning.
 
-A fixed-view collision in `alerts` has a normalized image point, a score and a source field. The motion horizon of 1.1 s is the positive training interval. Only a nearby geometric contact supplies IDs and an estimated TTC. A motion-only alert has an empty ID list and no TTC. The image marker locates that forecast. A score has no probability interpretation. `metric_contacts` and `motion_peaks` are intermediate evidence. Peaks occur only at inference updates. The webhook cooldown groups all motion-only alerts of the same kind for two seconds. Clip-level recall measures the raw JSONL stream before this cooldown.
+A fixed-view collision in `alerts` has a normalized image point, a score and a source field. The motion horizon is the positive training interval, 1.3 s on the new guarded path and 1.1 s on earlier paths. Only a nearby geometric contact supplies IDs and an estimated TTC. A motion-only alert has an empty ID list and no TTC. The image marker locates that forecast. A score has no probability interpretation. `metric_contacts` and `motion_peaks` are intermediate evidence. Peaks occur only at inference updates. The webhook cooldown groups all motion-only alerts of the same kind for two seconds. Clip-level recall measures the raw JSONL stream before this cooldown.
 
 ### Experimental local verification
 
-Pass `--context` with fixed-camera guarded to check spatial motion patterns before accepting a warning. This can both suppress and add warnings. The [independent evaluation](../benchmarks/RESULTS.md) showed no net gain in localized hits and more flagged high-angle negatives. It remains disabled by default. See [architecture and training](context.md) for score semantics and restrictions.
+Pass `--context` with fixed-camera guarded to check spatial motion patterns before accepting a warning. This can both suppress and add warnings. This switches off the new rear model. The [0.6 evaluation](../benchmarks/RESULTS-0.6.0.md) showed no net gain in localized hits and more flagged high-angle negatives. It remains disabled by default. See [architecture and training](context.md) for score semantics and restrictions.
 
 ## What a warning means
 

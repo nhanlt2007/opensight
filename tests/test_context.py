@@ -133,7 +133,7 @@ def test_real_guarded_matches_paired_scorer():
         pytest.skip("Prepare both ONNX models")
     path = sample_video()
     cap = cv2.VideoCapture(str(path))
-    baseline = MetricSession(cap.get(5))
+    baseline = MetricSession(cap.get(5), legacy=True)
     candidate = MetricSession(cap.get(5), baseline.flow.detector, context=True)
     try:
         checked = 0

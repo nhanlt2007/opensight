@@ -1,5 +1,6 @@
 //! Isotropic, independent axes share a single 3x3 covariance.
 mod imm;
+pub mod longitudinal;
 pub mod social_force;
 use rayon::prelude::*;
 use std::array::from_fn;
@@ -123,6 +124,7 @@ pub fn quantile(mut scores: Vec<f64>, alpha: f64) -> Result<f64, &'static str> {
 }
 
 pub struct Output {
+    pub metric: bool,
     pub tracks: Vec<State>,
     pub matches: Vec<Option<usize>>,
     pub overlaps: Vec<(u64, u64, f64)>,
@@ -503,6 +505,7 @@ impl Engine {
             overlaps.extend(intersections);
         }
         Ok(Output {
+            metric: self.metric,
             modes: if self.metric {
                 self.tracks
                     .iter()

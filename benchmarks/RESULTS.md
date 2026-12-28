@@ -1,93 +1,86 @@
-# OpenSight 0.6.0 · What happened to the 91 missed crashes?
+# OpenSight 0.7.0 · Rear-end encounters
 
-[0.5.1](RESULTS-0.5.1.md) · [Clip ledgers](real/v06) · [Per-miss audit](real/v06/misses.csv) · [Model and training](../docs/context.md) · [Replay code](real/context_eval.py)
+[Previous release](RESULTS-0.6.0.md) · [Final ledgers](real/v07/final) · [First trial](real/v07) · [Verifier and training](../docs/longitudinal.md)
 
-**The new verifier recovered seven previous misses but gave no net gain on 64 new crashes.** It flagged more of the new negative videos. We kept the 0.5.1 rule as the default and made the verifier experimental via `--context`. No measured policy met all three goals. This software is for research only.
+**Guarded localized 8/64 crashes and flagged 1/44 normal highway clips in the final evaluation.** The goal of over 60% recall was missed. The observed false-alarm fraction was below 5% on this particular set. Repeated camera locations and a small denominator limit that result. This research software is unsuitable for driving decisions.
 
-## Paired evaluation
+## Final test on 132 new video files
 
-Each row uses the same decoded frames, original motion peaks and geometry for all policies. Guarded is the released default. Context adds the verifier to guarded. Review retains its permissive threshold for human inspection. The experimental weights, thresholds and media manifest were frozen before the new cohort replay. The choice to keep the old default was made after inspecting results. New cohorts are now regression sets for future work.
+The [evaluation](real/rear_eval.py) processed 16,601 frames with a frozen model and thresholds. Source names and digests are in the [manifest](real/v07/final/manifest.csv). Each policy used the same frames, visual proposals and geometry. We recovered v0.6 guarded by removing only the new verifier and rear-pair fields before the original decision. Review uses the original permissive score threshold of 0.5 with a possible 0.5 metric bonus. An independent replay checked v0.6 decisions against the earlier ledgers for all 112 historical crashes and 66 normal videos.
 
-| Crash group | Guarded | Context | Review |
+| Group | v0.6 guarded | v0.7 guarded | Review |
 |---|---:|---:|---:|
-| [112 development videos](real/v06/old.csv) | 21/112 | 28/112 | 85/112 |
-| [64 new sources](real/v06/fresh.csv) | 20/64 | 20/64 | 51/64 |
-| New sources, earliest correct lead ≥0.5 s | 9/64 | 11/64 | 44/64 |
-| New sources, any warning earlier than the 1.5 s scoring window | 3/64 | 5/64 | 64/64 |
+| [Localized crashes](real/v07/final/fresh.csv) | 8/64 | 8/64 | 42/64 |
+| Correct lead at least 0.5 s | 5/64 | 5/64 | 33/64 |
+| Any alert earlier than the scoring window | 1/64 | 2/64 | 62/64 |
+| Rear-end | 1/32 | 1/32 | 19/32 |
+| T-bone | 5/13 | 5/13 | 12/13 |
+| Sideswipe | 0/13 | 0/13 | 6/13 |
+| Head-on | 2/6 | 2/6 | 5/6 |
+| [Elevated normal clips flagged](real/v07/final/elevated.csv) | 4/44 | 1/44 | 44/44 |
+| [Six-second pre-event controls flagged](real/v07/final/control.csv) | 2/24 | 2/24 | 24/24 |
 
-| Negative or control group | Guarded | Context | Review |
+Guarded gained one T-bone hit and lost one. The new hit came just 0.04166666666666652 s before impact. Only one correct alert used the rear route, on a crash the previous rule also found. Its earliest qualifying v0.7 alert led by 0.56 s. The controls exceed 5% flagged, but do not carry a normal label. They end at least three seconds before an annotated impact and may show hazardous motion.
+
+### Why 31 rear-end crashes were missed
+
+A [second pass](real/rear_audit.py) examined all [32 cases](real/v07/final/audit.csv) in the last 1.5 s. Nine had no peak in the annotated location. Twenty had a peak eligible for the verifier but no associated, corroborated rear pair there. Two had associated pairs but failed confirmation. These categories describe missing evidence. They do not prove which vehicle was occluded or braking. Only six in-box peaks across all 32 clips had a rear association. Nine clips had no frame with two live projected tracks in the window.
+
+The final highway set produced 340 frames with a braking observation and three with a reacquired pair. No reacquired pair was recorded on the final crash set. These observations have no separate ground truth. They do not count as collision warnings. Controlled unit tests cover interrupted tracks and simultaneous braking. Real-world braking and occlusion recall remain unknown.
+
+## First trial before highway retraining
+
+The earlier verifier improved on the training footage but increased alarms on the first new elevated set. We retained the failed trial, expanded training and selected a new decision on development clips. The final model never trained or tuned on the 132 final files. The two trials use different cohorts. Comparing the two percentages directly would confound model and sampling changes.
+
+| First trial, 96,866 frames | v0.6 guarded | First verifier | Review |
 |---|---:|---:|---:|
-| [Roundabout-TAU category A](real/v06/normal.csv), previously seen | 3/66 | 1/66 | 64/66 |
-| [HWID12 elevated roadside views](real/v06/elevated.csv), new | 1/18 | 3/18 | 18/18 |
-| [Eight-second pre-event controls](real/v06/control.csv), new | 3/48 | 7/48 | 48/48 |
-| [Other HWID12 views](real/v06/highway.csv), mixed viewpoints | 14/62 | 23/62 | 62/62 |
-| [No-incident dashcams](real/v06/external.csv), fixed-camera policy stress test | 19/33 | 27/33 | 33/33 |
+| [Crashes](real/v07/fresh.csv) | 22/80 | 22/80 | 60/80 |
+| Rear-end | 0/32 | 0/32 | 16/32 |
+| [Elevated highway negatives](real/v07/elevated.csv) | 5/31 | 9/31 | 31/31 |
+| [Other highway views](real/v07/highway.csv) | 25/109 | 24/109 | 109/109 |
+| [Pre-event controls](real/v07/control.csv) | 3/40 | 3/40 | 39/40 |
+| [Historical training crashes](real/v07/old.csv) | 21/112 | 25/112 | 85/112 |
+| [Historical training normals](real/v07/normal.csv) | 3/66 | 1/66 | 64/66 |
 
-The HWID12 sample as a whole yielded 15/80, 26/80 and 80/80 flagged clips. We report all 80 even though many are moving cameras. The elevated subset was identified visually from first frames **before scoring**. It is a small set with repeated scenes. Even one false alarm there exceeds 5%. Dashcams deliberately stress the fixed-camera assumption. No result here evaluates the separate `--dashcam` policy. Controls come from other crash videos and may include hazardous maneuvers. They have no independent normal label. Do not pool these denominators.
+In the first-trial ledgers, `guarded` refers to the first verifier. In the final ledgers it refers to the shipped default. In both sets `rear` counts only the subset of warnings with source `motion+rear`.
 
-### Scoring rules
+## Protocol and media
 
-* Recall@1.5s requires a raw `imminent_collision` point inside the annotated rectangle with 0 < impact timestamp − warning timestamp ≤ 1.5 s. Each video counts once. Lead is the largest qualifying difference. A hit can be only one frame early. The metric measures location and timing, without requiring correct participant IDs. The observer never sees the impact frame, ground-truth location or label. Predicted TTC is a different quantity.
-* Each negative clip is flagged if it contains any collision warning, including the final partial window. Alerts for other behaviors are excluded. The first eight seconds of each control were observed, with at least three seconds remaining before the annotated impact. All full negative files decoded to their declared frame counts.
-* All 403 evaluation files were replayed, totaling 97,394 analyzed frames. No exclusions were made for missing ground estimates. On the two historical cohorts the previous decisions and event counts were checked against the [0.5.1 ledgers](real/social/after). The verifier operates on existing peaks. Removing its two score fields allows a paired replay of the unchanged default rule. An integration test checks that result against a separate default session.
+* Recall@1.5s counts a video once if a raw `imminent_collision` point is inside the impact rectangle and 0 < impact PTS − warning PTS ≤ 1.5 s. The lead column gives the largest such difference. Ground truth is used for scoring and stopping only. The model never sees the impact frame. This metric does not require correct participant IDs or 1.5 seconds of advance notice. A normal clip counts once if any collision warning is emitted over the full clip. Alerts are evaluated before notification cooldown. Missing ground fits remain in the denominator.
+* [ACCIDENT](https://www.kaggle.com/datasets/picekl/accident) provided labeled test crashes with at least three seconds before impact and separately sampled controls with at least nine seconds. Seeds 7071 and 7072 shuffled metadata in the first and final rounds. Sampling excluded earlier filename prefixes and took one per source. The final 88 sources were checked against 578 earlier source names. This cannot exclude reuploads.
+* [HWID12](https://www.kaggle.com/datasets/landrykezebou/hwid12-highway-incidents-detection-dataset) supplied normal videos. After shuffling sorted negative paths with seed 606 we used positions [80,220) and [220,400). Before inference we selected elevated roadside views from first frames. The first trial also measured other viewpoints as a stress test. The final manifest explicitly lists the 136 other viewpoints screened out before inference. Several views share backgrounds with training clips. This is a file-disjoint evaluation, with no claim of camera independence or dashcam performance.
+* The [training description](../docs/longitudinal.md) identifies reused data, including [Roundabout-TAU](https://huggingface.co/datasets/yl4300/Roundabout-TAU). Third-party videos are not redistributed.
 
-### Failure breakdown
+## CPU throughput
 
-| First unmet condition in 0.5.1 | Misses | Recovered with context |
-|---|---:|---:|
-| Motion and history present, no paired support at qualifying peaks and no other confirmation | 40 | 4 |
-| Peaks outside annotated rectangle | 18 | 0 |
-| Review hit, all in-box motion scores below 1.5 | 17 | 1 |
-| In-box peaks below review acceptance | 9 | 0 |
-| Pair available but evidence insufficient | 6 | 1 |
-| Insufficient local motion history | 1 | 1 |
+Apple M5 Pro, macOS 27.3.1 arm64, Python 3.13.14, OpenCV 5.1.0, ONNX Runtime 1.32.0 CPU, Rust release build. YOLO-World runs at 384×224 every fifth frame with Lucas–Kanade propagation. Depth uses 392×224. Motion uses 256×144 and 512×288. The [timing file](real/v07/speed.csv) preserves every run.
 
-These are ordered diagnostic categories derived from recorded evidence. They do not establish physical causes. The following counts overlap. Eight missed clips had no valid plane in the window, 27 never had two simultaneous live tracks, 64 had no social pair anywhere, and 84 had no pair associated with an in-box peak. In 51 cases the metadata rated image quality poor or very poor. Review localized 64 of the 91. In three clips guarded fired in time but outside the box.
+| Guarded MP4 export | Median FPS | p50 ms | p95 ms | Frames over 1/60 s |
+|---|---:|---:|---:|---:|
+| UA-DETRAC MVI_40191, 960×540, 200 frames | 94.4764463723938 | 11.512583500007167 | 21.25893094489583 | 74 |
+| UA-DETRAC MVI_40871, 960×540, 200 frames | 94.34062763619553 | 11.960083502344787 | 20.729406254395144 | 74 |
+| HWID12 negative_samples_128, development, 1280×720, 166 frames | 91.04734265901939 | 11.557083496882115 | 21.636177250911715 | 62 |
+| HWID12 negative_samples_127, final, 1280×720, 166 frames | 92.49850585519694 | 11.121812502096873 | 20.92147925577592 | 61 |
 
-| Collision type | Default misses in old set | Recovered | New guarded | New context | New review |
-|---|---:|---:|---:|---:|---:|
-| Rear-end | 27 | 0 | 1/16 | 0/16 | 11/16 |
-| Sideswipe | 25 | 1 | 4/16 | 4/16 | 10/16 |
-| T-bone | 22 | 2 | 8/16 | 9/16 | 15/16 |
-| Head-on | 17 | 4 | 7/16 | 7/16 | 15/16 |
+Three runs per video. Latencies are from the median-throughput run, measured from decode start through submission to the encoder pipe. At most one render overlaps the next inference. Wall FPS includes final H.264 flush at 1440×720. Model initialization, JSONL and GIF conversion are excluded. Throughput above 60 FPS does not imply every frame finishes in 16.67 ms. The timing sample does not cover the whole dataset.
 
-The verifier gained two new hits and lost two previously correct ones on the 64 new sources. The largest remaining gap is rear-end detection. Co-directional traffic can have little opposing flow. Local rescoring cannot fix missing locations. The next experiments should measure longitudinal closing under occlusion and recall of the candidate generator before tuning another gate.
-
-## Media and independence
-
-The [manifest](real/v06/manifest.csv) pins filenames and SHA-256 digests for 403 evaluation and 64 hard-negative training videos. The 194 original training clips are specified separately by [cohort selection](real/cohort.py). Raw videos are not redistributed. Check source licenses before downloading.
-
-* [ACCIDENT](https://www.kaggle.com/datasets/picekl/accident) supplies the labeled crash cohorts. New samples used the test split, seed 6026 and at most one clip per 11-character source prefix, excluding all earlier local source prefixes. The quota was 16 per type with at least four seconds before impact. Another 48 sources with impact at or after 11 seconds supplied controls. Filename checks do not rule out reuploads or shared camera locations.
-* [Roundabout-TAU](https://huggingface.co/datasets/yl4300/Roundabout-TAU/tree/489ae6e697cc7423b9c7fc53348e6bb4ae693536) supplied all 66 normal clips and 64 separate B/D training clips. The old 112 and 66 were used in threshold development. The seven recovered misses measure development performance.
-* [HWID12](https://www.kaggle.com/datasets/landrykezebou/hwid12-highway-incidents-detection-dataset) supplied 80 randomly sampled negative clips (seed 606, sorted filenames). [Accident Dataset Videos](https://www.kaggle.com/datasets/haradibots/accident-dataset-videos) supplied all 33 no-incident clips. Camera motion is a major source of false positives.
-
-## CPU performance
-
-Apple M5 Pro, macOS 27.3.1 arm64, Python 3.13.14, OpenCV 5.1.0, ONNX Runtime 1.32.0 CPU and a release Rust build. YOLO-World uses 384×224 every fifth frame. Optical flow propagates boxes between detections. Depth uses 392×224. Motion runs at 256×144 and 512×288. Input resolutions and frame counts are in the per-clip files.
-
-| MP4 sample | Input | Guarded median FPS | Context median FPS |
-|---|---|---:|---:|
-| UA-DETRAC MVI_40191, 200 frames | 960×540 | 76.4146610573206 | 73.62498552233683 |
-| UA-DETRAC MVI_40871, 200 frames | 960×540 | 75.35310702371687 | 71.56439897094316 |
-| HWID12 negative_samples_105, 217 frames | 1280×720 | 64.3988271860093 | 61.616549928632644 |
-
-[All 18 measurements](real/v06/speed.csv) include decode, inference, motion, rendering and 1440×720 H.264 encoding through flush. Model loading, GIF export and JSONL logging were excluded. Three runs per sample and mode, alternating guarded and context. Each run averaged over 60 FPS. On the independent clip, the median-throughput guarded run had 34/217 frames over 16.67 ms and the context run had 78/217. These samples establish neither a frame deadline nor 60 FPS across the entire dataset. The separate 128-track 50-step Rust IMM microbenchmark reached 8677.473244746745 FPS with Python inputs. No new trajectory coverage claim is made.
+The 128-track Rust IMM microbenchmark used 50 steps and 600 timed updates after 60 warmups. The median of three runs was 7512.74066908218 FPS for update alone and 7667.808552456405 FPS in a separate run including the optional rear query. Independent timing noise precludes treating the query as a speedup. We moved ID validation outside the inner pair loop after the main replay and rechecked five clips against their ledgers. The thresholds, weights and pair math stayed fixed. No new coverage estimate was made.
 
 ## Reproduce
 
-From a checkout, the first command validates the shipped ledgers without external dependencies. Other commands require the [model setup](../README.md#run-the-radar) and downloads of real accident footage. Use an empty destination.
+The first command validates the shipped ledgers with the Python standard library. For raw video replay prepare the [models](../README.md#run-the-radar) and check dataset terms. The following commands download real crash footage.
 
 ```sh
-python -m benchmarks.real.context_report
+python -m benchmarks.real.rear_report
 python -m benchmarks.real.accident_data data/accident --extended
 python -m benchmarks.real.normal data/normal
-python -m benchmarks.real.context_data data/independent
-python -m benchmarks.real.context_audit data/accident data/misses.csv
-python -m benchmarks.real.context_eval data/accident data/normal data/independent runs/v06 old normal fresh control elevated highway external
-python -m benchmarks.real.context_report runs/v06
-python examples/demo_video.py --backend metric --input data/independent/highway/negative_samples_105.mp4 --no-gif --output run.mp4
-python examples/demo_video.py --backend metric --context --input data/independent/highway/negative_samples_105.mp4 --no-gif --output verify.mp4
+python -m benchmarks.real.context_data data/v06
+python -m benchmarks.real.context_data data/first --v07
+python -m benchmarks.real.context_data data/final --final
+python -m benchmarks.real.rear_eval data/accident data/normal data/first runs/v07 old normal fresh elevated highway control --trial
+python -m benchmarks.real.rear_eval data/accident data/normal data/final runs/v07/final fresh elevated control
+python -m benchmarks.real.rear_audit data/accident data/final runs/v07/final/audit.csv
+python -m benchmarks.real.rear_report runs/v07
+python examples/demo_video.py --backend metric --input data/final/highway/negative_samples_127.mp4 --no-gif --output run.mp4
 python -m benchmarks.social runs/core
 ```
-
-See [training and inference](../docs/context.md) for model reproduction. Timing depends on hardware, load and power settings.

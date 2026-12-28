@@ -1,11 +1,11 @@
-# OpenSight 0.6.0
+# OpenSight 0.7.0
 
 [Trang chính](../README.md) · [Số đo](../benchmarks/RESULTS.md) · [Guard](guard.md)
 
 Trong môi trường ảo Python 3.12 hoặc 3.13 có Rust stable, chạy lần lượt các lệnh sau.
 
 ```sh
-git clone --branch v0.6.0 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.7.0 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m pip install "maturin>=1.10,<2"
 python -m pip install -e ".[realtime,vision,test,evaluation]" --no-build-isolation
@@ -19,28 +19,28 @@ Hai lệnh chuẩn bị tải trọng số và xuất ONNX trên máy. Demo ghi 
 
 Dùng `--source 0 --show` cho webcam, `--source env:CAMERA_URL` cho luồng RTSP đã được phép truy cập. Chế độ `--dashcam` chỉ ước lượng chuyển động tương đối với camera. Tùy chọn `--bell` phát tín hiệu chuông nếu terminal hỗ trợ. Cần khai báo hướng đi hợp lệ để kiểm tra đi ngược chiều. Không bật webhook ngoài hệ thống khi chưa xác định nơi nhận dữ liệu.
 
-## Kết quả v0.6.0
+## Kết quả v0.7.0
 
-Chế độ mặc định giữ quy tắc của v0.5.1. Tùy chọn thử nghiệm `--context` dùng mạng tích chập kiểm tra chuyển động quanh vị trí cảnh báo ở hai độ phân giải. Mô hình mới tìm lại 7 trong số 91 vụ bỏ sót trước đây. Trên 64 vụ từ nguồn mới, nó tìm thêm 2 vụ và bỏ mất 2 vụ mà bản cũ đã tìm đúng.
+Chế độ mặc định dùng Rust để tính thời điểm hai xe cùng chiều có thể chạm nhau khi một hoặc cả hai xe phanh. Khi một xe tạm mất dấu, hệ thống giữ thông tin cặp xe tối đa 0,2 giây và chỉ tính lại thời gian va chạm sau khi thấy cả hai xe. Các trường `braking_observations` và `rear_pairs` trong JSONL là dữ liệu chẩn đoán. Phanh gấp riêng lẻ không kích hoạt cảnh báo va chạm.
 
-| Nhóm | Guarded | Thêm `--context` | Review |
+| Video kiểm tra cuối | Guarded v0.6 | Guarded v0.7 | Review |
 |---|---:|---:|---:|
-| Tai nạn từ nguồn mới, phát hiện đúng | 20/64 | 20/64 | 51/64 |
-| HWID12 góc cao, báo sai | 1/18 | 3/18 | 18/18 |
-| Đoạn đối chứng trước tai nạn, có cảnh báo | 3/48 | 7/48 | 48/48 |
-| Tai nạn cũ, phát hiện đúng | 21/112 | 28/112 | 85/112 |
-| Video vòng xoay bình thường đã dùng khi phát triển, báo sai | 3/66 | 1/66 | 64/66 |
+| Tai nạn phát hiện đúng | 8/64 | 8/64 | 42/64 |
+| Trong đó, đâm từ phía sau | 1/32 | 1/32 | 19/32 |
+| Video cao tốc góc cao báo sai | 4/44 | 1/44 | 44/44 |
+| Đoạn đối chứng trước tai nạn có cảnh báo | 2/24 | 2/24 | 24/24 |
 
-Một lần cảnh báo trong khung va chạm có nhãn với thời gian báo trước lớn hơn 0 và không quá 1,5 giây là đủ tính một ca đúng. Chỉ cần một cảnh báo va chạm trên toàn bộ clip bình thường là tính một ca báo sai. Đoạn đối chứng dài 8 giây kết thúc ít nhất 3 giây trước sự kiện. Chưa thể coi những đoạn này là video có nhãn bình thường.
+Mỗi vụ chỉ được tính một lần nếu có ít nhất một cảnh báo đúng vùng va chạm, sớm hơn thời điểm xảy ra tai nạn trên 0 và tối đa 1,5 giây. Cảnh báo va chạm bất kỳ trong video bình thường đều tính là báo sai. Đoạn đối chứng dài 6 giây trích từ các video khác, kết thúc ít nhất 3 giây trước tai nạn. Các đoạn này không có nhãn bình thường.
 
-Trên CPU Apple M5 Pro, tốc độ trung vị ba lần xuất MP4 từ video độc lập 1280×720 là 64.3988271860093 FPS ở chế độ mặc định và 61.616549928632644 FPS khi bật mô hình mới. Một số khung hình mất hơn 16,67 ms.
+Trong 31 vụ đâm phía sau mà hệ thống bỏ sót, 9 vụ không có điểm dự báo trong vùng va chạm, 20 vụ thiếu cặp xe xác nhận cho điểm dự báo và 2 vụ còn lại không đủ bằng chứng. Đây là dấu hiệu quan sát được ở từng bước xử lý. Chưa có nhãn độc lập về lúc phanh, thời gian bị che khuất hay ID của xe liên quan.
+
+CPU Apple M5 Pro đạt trung vị 92.49850585519694 FPS trong ba lần xử lý và xuất MP4 từ video kiểm tra 1280×720. Trong lần chạy trung vị, 61/166 khung hình mất hơn 16,67 ms.
 
 ```sh
-opensight guard --source traffic.mp4 --context --jsonl experimental.jsonl
 opensight guard --source traffic.mp4 --jsonl guarded.jsonl
-python -m benchmarks.real.context_report
+python -m benchmarks.real.rear_report
 ```
 
-[Phân tích 91 ca](../benchmarks/real/v06/misses.csv) · [Số liệu và phương pháp](../benchmarks/RESULTS.md) · [Mô hình mới](context.md)
+[Chi tiết 32 vụ](../benchmarks/real/v07/final/audit.csv) · [Số liệu và phương pháp](../benchmarks/RESULTS.md) · [Mô hình và quy tắc](longitudinal.md)
 
-**Không dùng để điều khiển xe.** Chưa đạt đồng thời mục tiêu phát hiện hơn 60% tai nạn và báo sai dưới 5% trên video độc lập. Xe đi cùng chiều, che khuất, mưa, góc máy và sai số ước lượng mặt đường vẫn gây lỗi. Trên 16 vụ đâm từ phía sau ở tập mới, mặc định chỉ phát hiện 1 vụ.
+**Không dùng để điều khiển xe.** Recall chỉ đạt 12,5%. Tỷ lệ báo sai quan sát được dưới 5% trên 44 clip góc cao, nhưng một số góc camera cũng xuất hiện ở tập phát triển. Chưa thể khẳng định tỷ lệ này cho camera mới.

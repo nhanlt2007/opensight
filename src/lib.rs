@@ -8,6 +8,19 @@ use tracker::{quantile, Engine, Output, Point, Risk, State, Tube};
 struct Frame(Output);
 #[pymethods]
 impl Frame {
+    /// Observed vehicle IDs with nonnegative deceleration (m/s²), zero for coasting.
+    fn rear_conflicts(
+        &self,
+        brakes: std::collections::HashMap<u64, f64>,
+    ) -> PyResult<Vec<tracker::longitudinal::Rear>> {
+        if !self.0.metric || brakes.values().any(|b| !(0.0..=10.).contains(b)) {
+            return Err(PyValueError::new_err(
+                "Require metric tracks and braking in [0,10] m/s²",
+            ));
+        }
+        Ok(tracker::longitudinal::conflicts(&self.0.tracks, &brakes))
+    }
+
     #[getter]
     fn modes(&self) -> &Vec<[f64; 3]> {
         &self.0.modes

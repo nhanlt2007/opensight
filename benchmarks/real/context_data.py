@@ -27,8 +27,8 @@ SOURCES = {
 FOLDERS = {"control": "unseen", "fresh": "unseen", "elevated": "highway"}
 
 
-def manifest():
-    with (ROOT / "manifest.csv").open() as f:
+def manifest(root=ROOT):
+    with (root / "manifest.csv").open() as f:
         rows = list(csv.DictReader(f))
     if any(not re.fullmatch(r"[a-zA-Z0-9_.-]+\.mp4", r["name"]) for r in rows):
         raise ValueError("Unexpected file name")
@@ -72,15 +72,29 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--training", action="store_true", help="Only get the 64 hard negatives")
+    parser.add_argument("--v07", action="store_true", help="Fetch the 260 first-trial clips")
+    parser.add_argument(
+        "--final", action="store_true", help="Fetch only the final v0.7 evaluation clips"
+    )
     args = parser.parse_args()
-    if args.training:
+    if args.final and (args.training or args.v07):
+        parser.error("Choose one cohort")
+    if args.training and args.v07:
+        parser.error("v0.7 holdout must not be used for training")
+    if args.final:
+        selected = [r for r in manifest(ROOT.parent / "v07/final") if r["group"] != "excluded"]
+    elif args.training:
         folder = args.root / "hard"
         folder.mkdir(exist_ok=True, parents=True)
         selected = [r for r in manifest() if r["group"] == "hard"]
         if not all((folder / r["name"]).is_file() for r in selected):
             download_members(folder, [r["name"] for r in selected])
     else:
-        selected = [r for r in manifest() if r["group"] not in ("hard", "normal", "old")]
+        selected = [
+            r
+            for r in manifest(ROOT.parent / "v07" if args.v07 else ROOT)
+            if r["group"] not in ("hard", "normal", "old")
+        ]
     with ThreadPoolExecutor(3) as pool:
         list(pool.map(lambda r: fetch(args.root, r), selected))
     print(len(selected), "verified")

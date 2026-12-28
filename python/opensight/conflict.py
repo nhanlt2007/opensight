@@ -86,7 +86,7 @@ def peaks(logits):
 
 
 class ConflictNet:
-    def __init__(self, verify=False):
+    def __init__(self, verify=False, braking=False, trial=False):
         from pathlib import Path
 
         import onnxruntime as ort
@@ -97,7 +97,7 @@ class ConflictNet:
         self.net = ort.InferenceSession(
             str(Path(__file__).with_name("conflict.onnx")), opts, providers=["CPUExecutionProvider"]
         )
-        self.verifier = ContextVerifier() if verify else None
+        self.verifier = ContextVerifier(braking, trial) if verify or braking else None
         self.history = MotionHistory()
         self.zoom = MotionHistory(2)
         self.previous = []
@@ -220,6 +220,10 @@ def guarded_conflict(peak, config):
     if verified and peak["context"] <= 0:
         return None
     extra = confirmation(peak) if verified else 0.0
+    if "braking_rank" in peak:
+        from .longitudinal import corroborate
+
+        return corroborate(peak, config, supported, opposed, persistent)
     if not (supported or opposed or persistent or extra >= 1.0):
         return None
     event = {

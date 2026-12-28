@@ -11,6 +11,7 @@ from . import ConformalTracker
 from .alerts import COLLISION, AlertLogic, ImageAdvisory
 from .bev_3d import AutoBEV
 from .conflict import LEVELS, ConflictNet, fuse
+from .longitudinal import Longitudinal, associate
 from .pipeline import Keyframes
 from .realtime import WORLD_LABELS, WorldDetector
 from .social import PairEvidence, SocialConfig, project_pairs
@@ -35,6 +36,8 @@ class MetricSession:
         policy="guarded",
         social=None,
         context=False,
+        legacy=False,
+        trial=False,
     ):
         if not 1 <= fps <= 120:
             raise ValueError("Require FPS in [1,120]")
@@ -49,7 +52,14 @@ class MetricSession:
                 "Context verification requires fixed-camera guarded with social enabled"
             )
         self.context = context
-        self.conflict = None if moving else ConflictNet(verify=context)
+        self.rear = (
+            not (legacy or context or moving) and policy == "guarded" and self.social.enabled
+        )
+        if trial and not self.rear:
+            raise ValueError("First trial requires fixed-camera guarded")
+        self.conflict = (
+            None if moving else ConflictNet(verify=context, braking=self.rear, trial=trial)
+        )
         self.worker = ThreadPoolExecutor(1, thread_name_prefix="cctv") if self.conflict else None
         self.fps = fps
         self.steps = round(2 * fps)
@@ -79,6 +89,7 @@ class MetricSession:
         )
         self.social.apply(self.tracker)
         self.evidence = PairEvidence()
+        self.longitudinal = Longitudinal(self.fps) if self.rear else None
         self.q = (
             self.tracker.calibrate(self.bank[0], gamma=0.02, speeds=self.bank[1])
             if self.bank
@@ -164,6 +175,10 @@ class MetricSession:
         if self.social.enabled:
             pairs = project_pairs(f, live, self.age, plane, boxes, size, self.fps)
             self.evidence.update(ts, motion, pairs, live)
+        rear_pairs, braking = [], []
+        if self.longitudinal:
+            rear_pairs, braking = self.longitudinal.step(f, live, boxes, plane, size, ts)
+            associate(motion, rear_pairs)
         if self.conflict:
             alerts = fuse(motion, contacts, self.policy, self.social) + [
                 a for a in alerts if a["kind"] != COLLISION
@@ -173,6 +188,9 @@ class MetricSession:
                 "collision_policy": self.policy if self.conflict else "dashcam",
                 "motion_peaks": motion,
                 "context_verification": self.context,
+                "rear_verification": self.rear,
+                "rear_pairs": rear_pairs,
+                "braking_observations": braking,
                 "social_pairs": pairs,
                 "metric_contacts": contacts,
                 "time_s": round(ts, 5),

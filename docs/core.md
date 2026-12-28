@@ -107,3 +107,9 @@ risk = 1 − exp(−2 × demand)
 ```
 
 The vector is a heuristic avoidance demand. Its scale has no measured acceleration calibration. The risk score is dimensionless. It is not a crash probability. See [the Rust implementation](../src/tracker/social_force.rs) and [alert policy](guard.md).
+
+## Rear contacts in 0.7.0
+
+On a metric frame, call `frame.rear_conflicts({follower_id: 0.0, lead_id: 5.0})` with the observed vehicle IDs eligible for pairing. Values are estimated braking magnitudes in [0, 10] m/s². Use zero for coasting. Missing tracks are ignored. A nonmetric frame or out-of-range value raises `ValueError`.
+
+Each tuple contains follower ID, lead ID, predicted contact time in seconds, initial clearance in metres, closing speed in m/s and predicted ground X and Z in metres. This optional pair search is quadratic in eligible vehicle count. The standard Rust update benchmark excludes this separate query. [Assumptions and confirmation rules](longitudinal.md) describe how guarded filters the candidates.

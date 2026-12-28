@@ -1,6 +1,6 @@
 # Verifying a candidate impact with local motion
 
-In 0.6.0, `opensight guard --source traffic.mp4 --context --jsonl candidates.jsonl` enables an experimental verifier on a fixed camera. The standard command retains the 0.5.1 guarded decision. On 64 new crashes the verifier gained two localized hits and lost two. On 18 high-angle highway negatives the number of flagged clips rose from one to three. [Paired results](../benchmarks/RESULTS.md) explain why this is opt-in.
+In 0.6.0, `opensight guard --source traffic.mp4 --context --jsonl candidates.jsonl` enables an experimental verifier on a fixed camera. In that release the standard command retained the 0.5.1 guarded decision. On 64 new crashes the verifier gained two localized hits and lost two. On 18 high-angle highway negatives the number of flagged clips rose from one to three. [Paired results](../benchmarks/RESULTS-0.6.0.md) explain why this is opt-in.
 
 ## Inference
 

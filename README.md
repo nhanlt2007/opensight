@@ -1,4 +1,4 @@
-# OpenSight · v0.6.0
+# OpenSight · v0.7.0
 
 ![Real highway video with radar, estimated ground velocities and two-second forecasts](assets/demo_preview.gif)
 
@@ -12,29 +12,31 @@ The GIF uses **review** on ordinary UA-DETRAC highway traffic. A red candidate i
 
 [Tiếng Việt](docs/vi.md) · [Benchmarks and failures](benchmarks/RESULTS.md) · [Guard](docs/guard.md) · [Rust API](docs/core.md) · [Security](SECURITY.md)
 
-## What changed in 0.6.0
+## What changed in 0.7.0
 
-The [91-miss audit](benchmarks/real/v06/misses.csv) traces each previous failure to the first missing condition. A new optional [local motion verifier](docs/context.md) checks candidate impacts using eight motion slices at two scales. It recovered seven development cases, but gained two and lost two on new sources. **Guarded keeps the 0.5.1 rule by default.**
+Guarded now checks longitudinal closing speed, sustained braking and short gaps in vehicle observations. A [new local verifier](docs/longitudinal.md) checks motion near the forecast point. Rust estimates when a following car might reach the vehicle ahead, including when either vehicle comes to a stop.
 
-| Fixed-camera evaluation | Guarded | Guarded + `--context` | Review |
+**Fewer false alarms, no net recall gain.** On 64 new crashes the default gained one correct warning and lost another. Only one of 32 rear-end impacts was localized. The [case audit](benchmarks/real/v07/final/audit.csv) shows where the other 31 failed.
+
+| Final fixed-camera evaluation | v0.6 guarded | v0.7 guarded | Review |
 |---|---:|---:|---:|
-| Correct locations on 64 new crashes | 20/64 | 20/64 | 51/64 |
-| New elevated highway clips flagged | 1/18 | 3/18 | 18/18 |
-| Correct locations on 112 development crashes | 21/112 | 28/112 | 85/112 |
-| Previously seen normal roundabout clips flagged | 3/66 | 1/66 | 64/66 |
+| Crashes localized within the last 1.5 s | 8/64 | 8/64 | 42/64 |
+| Rear-end subset | 1/32 | 1/32 | 19/32 |
+| Normal elevated highway clips flagged | 4/44 | 1/44 | 44/44 |
+| Separate pre-event controls flagged | 2/24 | 2/24 | 24/24 |
 
-A hit needs a warning inside the impact rectangle during the preceding 1.5 s. One collision warning anywhere flags a normal clip. The [full evaluation](benchmarks/RESULTS.md) covers 403 videos, including separate pre-event controls and moving-camera stress tests. The new elevated subset is small and contains repeated scenes.
+A hit needs a warning inside the annotated rectangle before impact. A single collision warning anywhere flags a negative clip. The final test used new files. Several highway views share camera locations with development data. The controls lack a normal label. [Full results](benchmarks/RESULTS.md) include an earlier unsuccessful trial and all denominators.
 
-On an Apple M5 Pro CPU, three MP4 exports of a 1280×720 highway clip gave median throughput of **64.3988271860093 FPS** with guarded and **61.616549928632644 FPS** with verification. Individual frames still exceeded 16.67 ms. [Raw timings](benchmarks/real/v06/speed.csv) include rendering and encoding.
+On Apple M5 Pro, guarded exported a 1280×720 test clip at **92.49850585519694 FPS** median over three runs, including decode, overlays and H.264 encoding. In that run 61/166 frames took longer than 16.67 ms. [All timings](benchmarks/real/v07/speed.csv).
 
-**Research only. Do not use for driving decisions.** No measured configuration achieved both >60% recall and <5% false alarms on independent footage. The default detected just 1/16 new rear-end impacts.
+**Research only. Do not use for driving decisions.** Guarded recall was 12.5%, well below 60%. Review exceeds 60% on this sample but flags every normal clip.
 
 ## Run the radar
 
 Use a fresh Python 3.12 or 3.13 virtual environment with stable Rust and a native linker. One-time preparation downloads and verifies the upstream checkpoints, then exports two CPU graphs.
 
 ```sh
-git clone --branch v0.6.0 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.7.0 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m venv .venv
 source .venv/bin/activate
@@ -46,7 +48,7 @@ python examples/demo_video.py --backend metric --no-gif --output guarded.mp4
 python examples/demo_video.py --backend metric --policy review
 ```
 
-On Windows PowerShell activate with `.venv\Scripts\Activate.ps1`. No input file is needed. The demo fetches and caches 200 real highway frames (960×540, eight seconds). The first command writes `guarded.mp4`. The second regenerates `output_demo.mp4` and `assets/demo_preview.gif`. The source plays at 25 Hz. The GIF uses 180 frames over six seconds. The HUD measures recent CPU throughput. The right panel is a tilted projection of a fitted flat road. The cuboids are schematic. Arrows show filtered motion, red circles show forecast conflict zones and thin contours show the selected track's 0.5, 1 and 2 second radii. Wide contours can extend beyond the visible grid. Bright centerline strokes have a fixed display width.
+On Windows PowerShell activate with `.venv\Scripts\Activate.ps1`. No input file is needed. The demo fetches and caches 200 real highway frames (960×540, eight seconds). The first command writes `guarded.mp4`. The second regenerates `output_demo.mp4` and `assets/demo_preview.gif`. The source plays at 25 Hz. The GIF uses 180 frames over six seconds. The HUD measures recent output throughput. The right panel is a tilted projection of a fitted flat road. The cuboids are schematic. Arrows show filtered motion, red circles show forecast conflict zones and thin contours show the selected track's 0.5, 1 and 2 second radii. Wide contours can extend beyond the visible grid. Bright centerline strokes have a fixed display width.
 
 ## Observe a camera or recording
 
@@ -144,8 +146,8 @@ The optional `--encoder` extracts patch features for each real crop. Rust uses c
 
 ## Roadmap
 
-1. Measure how often the proposal network finds rear-end impacts. Test relative longitudinal speed and braking cues on a new camera-disjoint set.
-2. Improve pair recovery through occlusion and measure how often the predicted vehicle IDs match the actual participants.
+1. Improve rear-end proposals for same-direction motion and test on new camera locations.
+2. Label braking onset, occlusion intervals and participant IDs to measure separate precision and recall.
 3. Validate range against surveyed camera geometry and measure tail latency on additional CPUs.
 
 ## Build and contribute
@@ -154,6 +156,7 @@ The optional `--encoder` extracts patch features for each real crop. Rust uses c
 cargo test --locked
 python -m pytest -v
 python -m benchmarks.real.context_report
+python -m benchmarks.real.rear_report
 cargo clippy --locked --all-targets -- -D warnings
 python benchmarks/motion.py
 python benchmarks/stress.py

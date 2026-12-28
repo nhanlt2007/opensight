@@ -29,15 +29,20 @@ def patch(state, zoom, point):
 class ContextVerifier:
     """Verify local motion at existing peaks with two scales and a mirrored pass."""
 
-    def __init__(self):
+    def __init__(self, braking=False, trial=False):
+        self.road = braking and not trial
+        self.braking = braking
         from pathlib import Path
 
         import onnxruntime as ort
 
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = 1
+        graph = "road.onnx" if self.road else "braking.onnx" if braking else "context.onnx"
         self.net = ort.InferenceSession(
-            str(Path(__file__).with_suffix(".onnx")), opts, providers=["CPUExecutionProvider"]
+            str(Path(__file__).with_name(graph)),
+            opts,
+            providers=["CPUExecutionProvider"],
         )
         self.history = []
 
@@ -64,8 +69,11 @@ class ContextVerifier:
                 if 0.04 <= ts - t and (u - x) ** 2 + (v - y) ** 2 <= 0.085**2
             ]
             prev = sorted(nearby, reverse=True)[:2]
-            p["context"] = float(score)
-            p["context_prior"] = sum(prev) / len(prev) if prev else -4.0
+            if self.road:
+                p["road_verification"] = True
+            key = "braking_rank" if self.braking else "context"
+            p[key] = float(score)
+            p[key + "_prior"] = sum(prev) / len(prev) if prev else -4.0
             fresh.append((ts, x, y, float(score)))
         self.history.extend(fresh)
 

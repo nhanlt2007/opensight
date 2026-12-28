@@ -208,7 +208,7 @@ class Radar:
             x = 26 + i * 10
             polygon(board, [(x, 53), (x + 6, 53), (x + 16, 27), (x + 10, 27)], GREEN)
         label(board, "OPENSIGHT", 78, 53, WHITE, 0.94, 2)
-        label(board, "/  06.0", 262, 51, GRAY, 0.63)
+        label(board, "/  07.0", 262, 51, GRAY, 0.63)
         policy = (
             "CONTEXT" if report.get("context_verification") else report["collision_policy"].upper()
         )
@@ -232,6 +232,8 @@ class Radar:
         caption = (
             "REVIEW CANDIDATE"
             if policy == "REVIEW" and conflict
+            else "REAR CONFLICT"
+            if imminent and imminent.get("source") == "motion+rear"
             else "PROJECTED CONFLICT"
             if imminent
             else "MOTION CONFLICT"
@@ -246,7 +248,7 @@ class Radar:
         detail = (
             f"TTC {imminent['ttc']:.2f} s"
             if imminent
-            else "1.1 s window"
+            else f"{conflict.get('horizon_s', 1.1):.1f} s window"
             if conflict
             else "CHECK TRACKS"
             if events

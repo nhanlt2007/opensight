@@ -68,7 +68,7 @@ def summarize(row, history, impact, record):
 
 def audit(path, row, record, detector, depth):
     cap = cv2.VideoCapture(str(path))
-    s = MetricSession(cap.get(5), detector, depth)
+    s = MetricSession(cap.get(5), detector, depth, legacy=True)
     history = []
     try:
         for _ in range(int(row["accident_frame"])):

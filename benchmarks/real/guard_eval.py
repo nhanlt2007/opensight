@@ -23,7 +23,7 @@ def replay(path, detector, depth, row=None, negative=False):
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
         raise ValueError(path)
-    session = MetricSession(cap.get(5), detector, depth)
+    session = MetricSession(cap.get(5), detector, depth, legacy=True)
     count = valid = warn = 0
     policies = (*LEVELS, "without_pairs")
     events = {name: [] for name in policies}

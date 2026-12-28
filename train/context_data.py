@@ -13,7 +13,7 @@ from benchmarks.real.cohort import cohorts
 from benchmarks.real.context_data import manifest
 
 
-def extract(path, row, out, model):
+def extract(path, row, out, model, full=False):
     model.previous = []
     for m in model.history, model.zoom:
         m.history.clear()
@@ -30,7 +30,7 @@ def extract(path, row, out, model):
                 break
             raise ValueError(path)
         t = cap.get(0) / 1000
-        if row and t < float(row["accident_time"]) - 7.5:
+        if row and not full and t < float(row["accident_time"]) - 7.5:
             continue
         ok, im = cap.retrieve()
         if not ok:
@@ -68,13 +68,16 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("root", type=Path)
     p.add_argument("cache", type=Path)
-    p.add_argument("kind", choices=("train", "hard"))
+    p.add_argument("kind", choices=("train", "hard", "old", "normal"))
     args = p.parse_args()
     root, cache, kind = args.root, args.cache, args.kind
-    if kind == "hard":
+    if kind == "old":
+        _, original, transfer = cohorts(root)
+        rows = [(root / Path(r["path"]).name, r) for r in original + transfer]
+    elif kind in ("hard", "normal"):
         rows = []
         for item in manifest():
-            if item["group"] != "hard":
+            if item["group"] != kind:
                 continue
             path = root / item["name"]
             if hashlib.sha256(path.read_bytes()).hexdigest() != item["sha256"]:
@@ -90,7 +93,7 @@ def main():
         out = cache / (path.stem + ".npz")
         if out.exists():
             continue
-        extract(path, row, out, model)
+        extract(path, row, out, model, full=kind == "old")
         print(i + 1, path.stem, flush=True)
 
 
