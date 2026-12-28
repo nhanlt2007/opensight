@@ -1,4 +1,4 @@
-# OpenSight · v0.7.0
+# OpenSight · v0.8.0
 
 ![Real highway video with radar, estimated ground velocities and two-second forecasts](assets/demo_preview.gif)
 
@@ -12,31 +12,32 @@ The GIF uses **review** on ordinary UA-DETRAC highway traffic. A red candidate i
 
 [Tiếng Việt](docs/vi.md) · [Benchmarks and failures](benchmarks/RESULTS.md) · [Guard](docs/guard.md) · [Rust API](docs/core.md) · [Security](SECURITY.md)
 
-## What changed in 0.7.0
+## What changed in 0.8.0
 
-Guarded now checks longitudinal closing speed, sustained braking and short gaps in vehicle observations. A [new local verifier](docs/longitudinal.md) checks motion near the forecast point. Rust estimates when a following car might reach the vehicle ahead, including when either vehicle comes to a stop.
+Guarded now searches for a second vehicle near a motion peak and estimates where two moving boxes could touch. It can follow an [image pair](docs/participants.md) through a failed road fit. The HUD marks the two vehicles with **I** IDs and a cross at the predicted contact. Run with `--no-participants` to compare with 0.7.
 
-**Fewer false alarms, no net recall gain.** On 64 new crashes the default gained one correct warning and lost another. Only one of 32 rear-end impacts was localized. The [case audit](benchmarks/real/v07/final/audit.csv) shows where the other 31 failed.
+**Three more rear-end crashes localized.** On the same 64 held-out crash clips, guarded improved from 11 to 14 hits. It missed 50. On 20 rear-end clips with approximate reference centers, only **2/20** had a confirmed visual pair matching both vehicles and the contact region. These single-frame labels have no independent review.
 
-| Final fixed-camera evaluation | v0.6 guarded | v0.7 guarded | Review |
+| Fixed-camera tests on new files | v0.7 guarded | v0.8 guarded | Review |
 |---|---:|---:|---:|
-| Crashes localized within the last 1.5 s | 8/64 | 8/64 | 42/64 |
-| Rear-end subset | 1/32 | 1/32 | 19/32 |
-| Normal elevated highway clips flagged | 4/44 | 1/44 | 44/44 |
-| Separate pre-event controls flagged | 2/24 | 2/24 | 24/24 |
+| Correct location in the last 1.5 s | 11/64 | 14/64 | 36/64 |
+| Rear-end subset | 1/32 | 4/32 | 17/32 |
+| Normal elevated highway clips flagged | 1/48 | 1/48 | 48/48 |
+| All normal highway views, including those 48 | 20/209 | 24/209 | 209/209 |
+| Separate pre-event controls flagged | 2/16 | 3/16 | 16/16 |
 
-A hit needs a warning inside the annotated rectangle before impact. A single collision warning anywhere flags a negative clip. The final test used new files. Several highway views share camera locations with development data. The controls lack a normal label. [Full results](benchmarks/RESULTS.md) include an earlier unsuccessful trial and all denominators.
+A hit requires an alert inside the annotated impact rectangle before the crash. Any collision alert flags a negative clip. Highway camera backgrounds can repeat. [Methods and raw results](benchmarks/RESULTS.md) include the [32-case audit](benchmarks/real/v08/audit.csv).
 
-On Apple M5 Pro, guarded exported a 1280×720 test clip at **92.49850585519694 FPS** median over three runs, including decode, overlays and H.264 encoding. In that run 61/166 frames took longer than 16.67 ms. [All timings](benchmarks/real/v07/speed.csv).
+On Apple M5 Pro, guarded exported a 1280×720 clip at **70.38303704631421 FPS** median over three runs including decode, overlays and H.264 encoding. In that run 66/166 frames took longer than 16.67 ms. [All timings](benchmarks/real/v08/speed.csv).
 
-**Research only. Do not use for driving decisions.** Guarded recall was 12.5%, well below 60%. Review exceeds 60% on this sample but flags every normal clip.
+**Research only. Do not use for driving decisions.** Guarded recall was 21.875%. False alarms were below 5% on the elevated subset and above 5% across all highway views.
 
 ## Run the radar
 
 Use a fresh Python 3.12 or 3.13 virtual environment with stable Rust and a native linker. One-time preparation downloads and verifies the upstream checkpoints, then exports two CPU graphs.
 
 ```sh
-git clone --branch v0.7.0 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.8.0 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m venv .venv
 source .venv/bin/activate
@@ -146,8 +147,8 @@ The optional `--encoder` extracts patch features for each real crop. Rust uses c
 
 ## Roadmap
 
-1. Improve rear-end proposals for same-direction motion and test on new camera locations.
-2. Label braking onset, occlusion intervals and participant IDs to measure separate precision and recall.
+1. Recover small, partially occluded vehicles before scoring pairs and test on unseen camera locations.
+2. Have independent annotators track both participants over time and label braking onset and occlusion.
 3. Validate range against surveyed camera geometry and measure tail latency on additional CPUs.
 
 ## Build and contribute
@@ -157,6 +158,7 @@ cargo test --locked
 python -m pytest -v
 python -m benchmarks.real.context_report
 python -m benchmarks.real.rear_report
+python -m benchmarks.real.pair_report
 cargo clippy --locked --all-targets -- -D warnings
 python benchmarks/motion.py
 python benchmarks/stress.py

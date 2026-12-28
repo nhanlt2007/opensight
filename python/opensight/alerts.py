@@ -192,7 +192,11 @@ class Notifications:
         self.last = {k: v for k, v in self.last.items() if 0 <= ts - v < 2.0}
         fresh = []
         for alert in row["alerts"]:
-            key = (alert["kind"], *alert["ids"])
+            # Keep the same pair grouped even as a ground link disappears.
+            if alert.get("source") == "image_pair":
+                key = (alert["kind"], "image_pair", *sorted(alert["image_ids"]))
+            else:
+                key = (alert["kind"], *alert["ids"])
             if key not in self.last:
                 self.last[key] = ts
                 fresh.append(alert)

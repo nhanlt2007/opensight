@@ -29,7 +29,7 @@ def replay(path, detector, depth, row, control=False, *, trial=False):
         "fps": fps,
         "declared_frames": total,
     }
-    session = MetricSession(fps, detector, depth, trial=trial)
+    session = MetricSession(fps, detector, depth, trial=trial, participants=False)
     policies = ("v06", "guarded", "review", "rear")
     events = {key: [] for key in policies}
     stats.update(brake_frames=0, rear_frames=0, recovered_frames=0, ground_frames=0)

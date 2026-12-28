@@ -12,6 +12,7 @@ from .alerts import COLLISION, AlertLogic, ImageAdvisory
 from .bev_3d import AutoBEV
 from .conflict import LEVELS, ConflictNet, fuse
 from .longitudinal import Longitudinal, associate
+from .participants import Participants
 from .pipeline import Keyframes
 from .realtime import WORLD_LABELS, WorldDetector
 from .social import PairEvidence, SocialConfig, project_pairs
@@ -38,6 +39,7 @@ class MetricSession:
         context=False,
         legacy=False,
         trial=False,
+        participants=True,
     ):
         if not 1 <= fps <= 120:
             raise ValueError("Require FPS in [1,120]")
@@ -66,6 +68,9 @@ class MetricSession:
         self.direction = direction
         self.moving = moving
         self.flow = Keyframes(detector or WorldDetector())
+        self.participants = (
+            Participants(self.flow.detector) if self.rear and participants and not trial else None
+        )
         self.bev = AutoBEV(depth, interval=max(5, round(fps / 5) * 5), moving=moving)
         self.bank = (
             error_bank(fps, with_speed=True)
@@ -183,8 +188,23 @@ class MetricSession:
             alerts = fuse(motion, contacts, self.policy, self.social) + [
                 a for a in alerts if a["kind"] != COLLISION
             ]
+        details = {}
+        if self.participants:
+            details, event = self.participants.step(
+                ts,
+                image,
+                self.flow.previous,
+                boxes,
+                live,
+                motion,
+                pending is not None,
+                self.social.motion_threshold,
+            )
+            if event:
+                alerts.insert(0, event)
         return (
             {
+                **details,
                 "collision_policy": self.policy if self.conflict else "dashcam",
                 "motion_peaks": motion,
                 "context_verification": self.context,

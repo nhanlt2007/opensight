@@ -198,7 +198,10 @@ class Radar:
             yy = max(y, 19)
             cv2.rectangle(view, (l, yy - 18), (l + ww, yy), c, -1)
             label(view, txt, l + 4, yy - 4, INK, 0.41)
+        from .participants import draw_pair
+
         for e in events:
+            draw_pair(view, e, dx, dy, tw, th)
             if "point" in e:
                 u, v = e["point"]
                 at = round(dx + tw * u), round(dy + th * v)
@@ -208,7 +211,7 @@ class Radar:
             x = 26 + i * 10
             polygon(board, [(x, 53), (x + 6, 53), (x + 16, 27), (x + 10, 27)], GREEN)
         label(board, "OPENSIGHT", 78, 53, WHITE, 0.94, 2)
-        label(board, "/  07.0", 262, 51, GRAY, 0.63)
+        label(board, "/  08.0", 262, 51, GRAY, 0.63)
         policy = (
             "CONTEXT" if report.get("context_verification") else report["collision_policy"].upper()
         )

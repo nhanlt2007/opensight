@@ -45,7 +45,10 @@ def overlay(image, row):
             1,
             cv2.LINE_AA,
         )
+    from .participants import draw_pair
+
     for alert in row["alerts"]:
+        draw_pair(image, alert, 0, 0, image.shape[1], image.shape[0])
         if "point" in alert:
             u, v = alert["point"]
             cv2.drawMarker(
@@ -109,6 +112,11 @@ def main(argv=None):
         help="Allowed ground direction X Z for a single direction camera",
     )
     g.add_argument("--limit", type=int, default=0)
+    g.add_argument(
+        "--no-participants",
+        action="store_true",
+        help="Disable image pair verification (v0.7 guarded)",
+    )
     g.add_argument("--fps", type=float, help="Override nominal frame rate")
     g.add_argument("--record", type=Path, help="Save HUD as MP4")
     a = p.parse_args(argv)
@@ -159,6 +167,7 @@ def main(argv=None):
             policy=a.policy,
             social=social,
             context=a.context,
+            participants=not a.no_participants,
         )
         notifier = Notifications(url, a.bell)
         for path in targets:

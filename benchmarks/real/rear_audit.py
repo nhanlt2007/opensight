@@ -17,7 +17,7 @@ from .rear_report import ROOT, read
 
 def trace(path, row, detector, depth):
     cap = cv2.VideoCapture(str(path))
-    session = MetricSession(cap.get(5), detector, depth)
+    session = MetricSession(cap.get(5), detector, depth, participants=False)
     reports = []
     try:
         for _ in range(int(row["accident_frame"])):

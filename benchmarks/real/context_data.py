@@ -24,7 +24,7 @@ SOURCES = {
     + "landrykezebou/hwid12-highway-incidents-detection-dataset/Video-Accident-Dataset%2Fnegative_samples%2F",
     "external": KAGGLE + "haradibots/accident-dataset-videos/output%2Fno_incident%2F",
 }
-FOLDERS = {"control": "unseen", "fresh": "unseen", "elevated": "highway"}
+FOLDERS = {"control": "unseen", "fresh": "unseen", "elevated": "highway", "excluded": "highway"}
 
 
 def manifest(root=ROOT):
@@ -76,12 +76,26 @@ def main():
     parser.add_argument(
         "--final", action="store_true", help="Fetch only the final v0.7 evaluation clips"
     )
+    parser.add_argument("--v08", action="store_true", help="Fetch 128 v0.8 evaluation files")
+    parser.add_argument(
+        "--other-views",
+        action="store_true",
+        help="With --v08 also fetch the other 161 HWID12 negatives",
+    )
     args = parser.parse_args()
+    if args.other_views and not args.v08:
+        parser.error("--other-views requires --v08")
+    if args.v08 and (args.training or args.v07 or args.final):
+        parser.error("Choose one cohort")
     if args.final and (args.training or args.v07):
         parser.error("Choose one cohort")
     if args.training and args.v07:
         parser.error("v0.7 holdout must not be used for training")
-    if args.final:
+    if args.v08:
+        selected = [
+            r for r in manifest(ROOT.parent / "v08") if args.other_views or r["group"] != "excluded"
+        ]
+    elif args.final:
         selected = [r for r in manifest(ROOT.parent / "v07/final") if r["group"] != "excluded"]
     elif args.training:
         folder = args.root / "hard"
