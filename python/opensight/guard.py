@@ -12,6 +12,7 @@ import cv2
 from .alerts import Notifications
 from .conflict import LEVELS
 from .metric import MetricSession
+from .social import SocialConfig
 
 
 def capture(source):
@@ -85,6 +86,8 @@ def main(argv=None):
         default="guarded",
         help="Fixed CCTV only. Review is noisy and intended for offline inspection.",
     )
+    g.add_argument("--no-social", action="store_true", help="Use the v0.5.0 collision rule")
+    g.add_argument("--social-config", type=Path, help="Fixed-camera SocialConfig JSON")
     g.add_argument("--jsonl", type=Path)
     g.add_argument("--webhook-env", help="Environment variable holding HTTPS destination")
     g.add_argument("--bell", action="store_true")
@@ -104,6 +107,16 @@ def main(argv=None):
     g.add_argument("--fps", type=float, help="Override nominal frame rate")
     g.add_argument("--record", type=Path, help="Save HUD as MP4")
     a = p.parse_args(argv)
+    if a.social_config and (a.dashcam or a.no_social):
+        p.error("--social-config conflicts with --dashcam and --no-social")
+    try:
+        social = (
+            SocialConfig(**json.loads(a.social_config.read_text()))
+            if a.social_config
+            else SocialConfig(enabled=not (a.dashcam or a.no_social))
+        )
+    except (ValueError, TypeError, OSError) as exc:
+        p.error(str(exc))
     if a.dashcam and a.policy != "guarded":
         p.error("Collision policies require a fixed camera")
     if a.direction and not 0 < sum(v * v for v in a.direction) < float("inf"):
@@ -132,7 +145,9 @@ def main(argv=None):
     session = stream = writer = notifier = None
     n = alerts = 0
     try:
-        session = MetricSession(fps, direction=a.direction, moving=a.dashcam, policy=a.policy)
+        session = MetricSession(
+            fps, direction=a.direction, moving=a.dashcam, policy=a.policy, social=social
+        )
         notifier = Notifications(url, a.bell)
         for path in targets:
             path.parent.mkdir(parents=True, exist_ok=True)

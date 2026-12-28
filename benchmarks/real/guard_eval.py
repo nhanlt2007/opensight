@@ -25,8 +25,9 @@ def replay(path, detector, depth, row=None, negative=False):
         raise ValueError(path)
     session = MetricSession(cap.get(5), detector, depth)
     count = valid = warn = 0
-    events = {name: [] for name in LEVELS}
-    counts = dict.fromkeys(LEVELS, 0)
+    policies = (*LEVELS, "without_pairs")
+    events = {name: [] for name in policies}
+    counts = dict.fromkeys(policies, 0)
     hints = []
     advisory = 0
     try:
@@ -47,8 +48,13 @@ def replay(path, detector, depth, row=None, negative=False):
                 (ts, Event("image", a["image_ids"], a["ttc"], a["point"]))
                 for a in report["image_advisories"]
             )
-            for name in LEVELS:
-                alarms = fuse(report["motion_peaks"], report["metric_contacts"], name)
+            for name in policies:
+                if name == "without_pairs":
+                    # Ablation uses the same peaks, motion gates and history.
+                    peaks = [dict(p, pair=None) for p in report["motion_peaks"]]
+                    alarms = fuse(peaks, report["metric_contacts"], "guarded")
+                else:
+                    alarms = fuse(report["motion_peaks"], report["metric_contacts"], name)
                 if name == report["collision_policy"] and alarms != hits:
                     raise RuntimeError("CLI mismatch")
                 counts[name] += bool(alarms)
@@ -65,14 +71,14 @@ def replay(path, detector, depth, row=None, negative=False):
         "warning_frames": warn,
         "advisory_frames": advisory,
     }
-    for name in LEVELS:
+    for name in policies:
         result[name + "_frames"] = counts[name]
         result[name + "_events"] = len(events[name])
     if negative:
         if not count:
             raise ValueError(path)
         result["windows"] = int((ts + 1 / session.fps) / 1.5 + 1e-6)
-        for name in LEVELS:
+        for name in policies:
             result[name + "_windows"] = len(
                 {int(t / 1.5) for t, _ in events[name] if int(t / 1.5) < result["windows"]}
             )
@@ -84,7 +90,7 @@ def replay(path, detector, depth, row=None, negative=False):
         ):
             raise ValueError(path)
         bounds = [float(row[k]) for k in ("x1", "y1", "x2", "y2")]
-        for name in LEVELS:
+        for name in policies:
             early, timed, hit, lead = score(events[name], ts, bounds)
             result.update(
                 {

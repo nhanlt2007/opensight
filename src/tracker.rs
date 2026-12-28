@@ -1,5 +1,6 @@
 //! Isotropic, independent axes share a single 3x3 covariance.
 mod imm;
+pub mod social_force;
 use rayon::prelude::*;
 use std::array::from_fn;
 
@@ -128,6 +129,7 @@ pub struct Output {
     pub tubes: Vec<Tube>,
     pub modes: Vec<[f64; 3]>,
     pub risks: Vec<Risk>,
+    pub social: Vec<social_force::Interaction>,
 }
 
 /// Delayed ACI with a bounded error budget and an immutable calibration bank.
@@ -208,6 +210,7 @@ pub struct Engine {
     pub velocity_only: bool,
     pub metric: bool,
     pub normalized: bool,
+    pub social: social_force::Config,
     gate: f64,
     radius: f64,
     max_missing: usize,
@@ -243,6 +246,7 @@ impl Engine {
             velocity_only: false,
             metric: false,
             normalized: false,
+            social: social_force::Config::default(),
             gate,
             radius,
             max_missing,
@@ -258,6 +262,29 @@ impl Engine {
         self.associate(pts, vec![])
     }
     pub fn associate(
+        &mut self,
+        pts: Vec<Point>,
+        features: Vec<Vec<f32>>,
+    ) -> Result<Output, &'static str> {
+        // Short IMM batches lose throughput when three small parallel passes
+        // wake a machine-wide pool. Keep a bounded, shared pool for this path
+        // only, without changing Rayon's global configuration for other users.
+        if self.metric && (self.tracks.len() >= 32 || pts.len() >= 32) {
+            static POOL: std::sync::OnceLock<Option<rayon::ThreadPool>> =
+                std::sync::OnceLock::new();
+            let pool = POOL.get_or_init(|| {
+                let n = std::thread::available_parallelism()
+                    .map_or(1, usize::from)
+                    .min(4);
+                rayon::ThreadPoolBuilder::new().num_threads(n).build().ok()
+            });
+            if let Some(workers) = pool {
+                return workers.install(|| self.advance(pts, features));
+            }
+        }
+        self.advance(pts, features)
+    }
+    fn advance(
         &mut self,
         pts: Vec<Point>,
         mut features: Vec<Vec<f32>>,
@@ -288,10 +315,26 @@ impl Engine {
             return Err("at most 2048 detections per frame");
         }
 
-        let mut tracks = self.tracks.clone();
+        // Retain rollback only when the remaining capacity/ID checks can fail.
+        let mut tracks = if self.tracks.len() + pts.len() > MAX_TRACKS
+            || self.next_id.checked_add(pts.len() as u64).is_none()
+        {
+            self.tracks.clone()
+        } else {
+            std::mem::take(&mut self.tracks)
+        };
+        let parallel = self.metric && tracks.len() >= 64;
+        if parallel {
+            tracks
+                .par_iter_mut()
+                .with_min_len(8)
+                .for_each(|tr| tr.predict(self.dt, self.velocity_only));
+        }
         let mut edges = Vec::new();
         for (i, tr) in tracks.iter_mut().enumerate() {
-            tr.predict(self.dt, self.velocity_only);
+            if !parallel {
+                tr.predict(self.dt, self.velocity_only);
+            }
             for (j, &(x, y)) in pts.iter().enumerate() {
                 if x.abs() > 1e9 || y.abs() > 1e9 {
                     continue;
@@ -376,17 +419,39 @@ impl Engine {
                 })
                 .collect()
         };
-        let tubes: Vec<Tube> = if self.metric && self.tracks.len() >= 32 {
-            self.tracks.par_iter().map(forecast).collect()
+        let (tubes, bounds): (Vec<Tube>, Vec<Bounds>) = if self.metric {
+            let project = |tr: &Track| {
+                let path = forecast(tr);
+                let span = Bounds::new(tr, &path);
+                (path, span)
+            };
+            if self.tracks.len() >= 32 {
+                self.tracks.par_iter().with_min_len(4).map(project).unzip()
+            } else {
+                self.tracks.iter().map(project).unzip()
+            }
         } else {
-            self.tracks.iter().map(forecast).collect()
+            (self.tracks.iter().map(forecast).collect(), Vec::new())
         };
         let horizon = self.dt * self.steps as f64;
+        let field = social_force::Field {
+            config: self.social,
+            dt: self.dt,
+            diameter: 2. * self.radius,
+        };
         let row = |i: usize| {
+            let mut social = vec![];
             let mut hits = Vec::new();
             let mut overlaps = Vec::new();
             let a = &self.tracks[i];
             for (j, b) in self.tracks.iter().enumerate().skip(i + 1) {
+                let mut gap = 0.;
+                if self.metric {
+                    gap = bounds[i].gap(&bounds[j]);
+                    if gap > field.diameter + bounds[i].width + bounds[j].width {
+                        continue;
+                    }
+                }
                 // Compare both discs at the SAME future step. A spatial path crossing
                 // at different times is not a tube intersection.
                 if let Some(q) = self.q {
@@ -407,11 +472,21 @@ impl Engine {
                         }
                     }
                 }
-                if let Some(t) = contact(a, b, &tubes[i], &tubes[j], 2. * self.radius, self.dt) {
+                let hit = if gap <= field.diameter {
+                    contact(a, b, &tubes[i], &tubes[j], field.diameter, self.dt)
+                } else {
+                    None
+                };
+                if self.metric && self.q.is_some() && gap <= field.diameter + self.social.margin {
+                    if let Some(risk) = field.evaluate(a, b, &tubes[i], &tubes[j], hit) {
+                        social.push(risk);
+                    }
+                }
+                if let Some(t) = hit {
                     hits.push((a.id, b.id, t, 1. / (1. + t / horizon)));
                 }
             }
-            (hits, overlaps)
+            (hits, overlaps, social)
         };
         let indices = 0..self.tracks.len();
         let rows: Vec<_> = if indices.len() >= 64 {
@@ -421,7 +496,9 @@ impl Engine {
         };
         let mut risks = Vec::new();
         let mut overlaps = Vec::new();
-        for (contacts, intersections) in rows {
+        let mut social = Vec::new();
+        for (contacts, intersections, pairs) in rows {
+            social.extend(pairs);
             risks.extend(contacts);
             overlaps.extend(intersections);
         }
@@ -439,7 +516,39 @@ impl Engine {
             tracks: self.tracks.iter().map(Track::state).collect(),
             tubes,
             risks,
+            social,
         })
+    }
+}
+
+// Conservative bounds include all intermediate knots of each nonlinear path.
+struct Bounds {
+    lo: [f64; 2],
+    hi: [f64; 2],
+    width: f64,
+}
+impl Bounds {
+    fn new(t: &Track, path: &Tube) -> Self {
+        let p = [t.x[0], t.y[0]];
+        let mut b = Self {
+            lo: p,
+            hi: p,
+            width: 0.,
+        };
+        for &(x, z, w) in path {
+            b.lo[0] = b.lo[0].min(x);
+            b.lo[1] = b.lo[1].min(z);
+            b.hi[0] = b.hi[0].max(x);
+            b.hi[1] = b.hi[1].max(z);
+            b.width = b.width.max(w.unwrap_or_default());
+        }
+        b
+    }
+    fn gap(&self, b: &Self) -> f64 {
+        (self.lo[0] - b.hi[0])
+            .max(b.lo[0] - self.hi[0])
+            .max(self.lo[1] - b.hi[1])
+            .max(b.lo[1] - self.hi[1])
     }
 }
 

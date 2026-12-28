@@ -1,8 +1,10 @@
-# OpenSight · v0.5.0
+# OpenSight · v0.5.1
 
 ![Real highway video with radar, estimated ground velocities and two-second forecasts](assets/demo_preview.gif)
 
-**From one camera to an estimated 3D road plane.** OpenSight combines prompt-guided object detection, optical flow and a Rust motion filter. The radar shows projected contact, velocity and the extent of uncertainty. No hand-drawn homography is required.
+**One camera, two seconds of predicted motion.** OpenSight detects vehicles from text prompts, tracks them with optical flow and forecasts their paths on a fitted road plane. The right panel shows estimated distances, velocity vectors and uncertainty contours.
+
+The GIF uses **review** on ordinary UA-DETRAC highway traffic. A red candidate is a model warning. There is no labeled crash in this example.
 
 [![CI](https://github.com/nhanlt2007/opensight/actions/workflows/ci.yml/badge.svg)](https://github.com/nhanlt2007/opensight/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/code-MIT-16816c)](LICENSE)
@@ -10,38 +12,40 @@
 
 [Tiếng Việt](docs/vi.md) · [Benchmarks and failures](benchmarks/RESULTS.md) · [Guard](docs/guard.md) · [Rust API](docs/core.md) · [Security](SECURITY.md)
 
-## What changed in 0.5
+## CCTV results
 
-A supervised motion network locates possible impacts even when the road plane cannot be fitted. The Rust tracker scales its uncertainty by observed speed. The fixed-camera observer has three thresholds, each measured on the same videos. The [evaluation](benchmarks/RESULTS.md) includes raw counts and per-clip results.
+The Rust tracker now scores how quickly two vehicles approach, how their headings differ and whether their uncertainty tubes overlap at the same future time. Fixed-camera `guarded` combines this score with recent video motion. Use `review` only to collect candidates for manual inspection.
 
-| CCTV setting | Crash recall, 64 new clips | All 112 crashes | False alerts, 66 normal clips | False alerts, 739 normal windows |
-|---|---:|---:|---:|---:|
-| guarded (default) | 11/64 | 20.54% | 34.85% | 4.47% |
-| balanced | 24/64 | 43.75% | 93.94% | 54.94% |
-| review (offline) | 48/64 | 75.89% | 96.97% | 89.99% |
+| Fixed camera | Localized hits within 1.5 s | Normal videos flagged |
+|---|---:|---:|
+| v0.5.0 guarded | 23/112 | 23/66 |
+| v0.5.1 guarded (default) | 21/112 | 3/66 |
+| review (both versions) | 85/112 | 64/66 |
 
-A hit requires at least one candidate location inside the labeled impact box during the preceding 1.5 seconds. Up to three peaks can be emitted per update. The full set includes 48 previously used clips. The default improved from 7 to 12 localized hits on these 48 clips. A normal clip or complete 1.5-second window is flagged if it contains any collision alert.
+A hit needs a warning inside the labeled impact box before impact. One collision warning anywhere in a normal video flags the entire clip. These videos informed threshold development. [The paired benchmark](benchmarks/RESULTS.md) gives the full protocol, raw timings and results with the pair evidence removed.
 
-* **72.31 FPS** highway and **74.37 FPS** dense traffic on Apple M5 Pro CPU, median of three MP4 exports with rendering. A 1,720-frame queue ran at 74.33 FPS with 21.88 ms p95 latency. GIF postprocessing brings the short runs below 60 FPS.
-* **341/353** eligible UA-DETRAC paths covered for two seconds (96.60%). Mean final radius fell from 64.16 to 31.35 estimated metres. One recording fell below 95% coverage. These projected measurements do not establish lane accuracy.
+On an Apple M5 Pro CPU the 128-track metric core completed its median 600-update run in 71,815,802 ns. One 200-frame guarded MP4 export ran at 75.69969344936014 FPS including rendering and encoding. 52 frames took longer than 16.67 ms. The [timings](benchmarks/RESULTS.md#rust-core-at-128-tracks) separate core speed from video throughput.
 
-**Research only. Do not use for driving decisions.** High sensitivity produces frequent false alerts. No tested policy met both the crash recall and false alarm goals. The preview is ordinary highway footage. Monocular scale errors, missed vehicles and wide forecasts limit localization.
+**Research only. Do not use for driving decisions.** No evaluated mode reached both >60% recall and ≤5% false alarms per video.
 
 ## Run the radar
 
 Use a fresh Python 3.12 or 3.13 virtual environment with stable Rust and a native linker. One-time preparation downloads and verifies the upstream checkpoints, then exports two CPU graphs.
 
 ```sh
-git clone https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.5.1 https://github.com/nhanlt2007/opensight.git
 cd opensight
-python -m pip install -e ".[realtime,vision,test,evaluation]"
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install "maturin>=1.10,<2"
+python -m pip install -e ".[realtime,vision,test,evaluation]" --no-build-isolation
 python -m opensight.bev_3d
 python -m opensight.realtime --world
-python examples/demo_video.py --backend metric
-python examples/demo_video.py --backend metric --dense --output queue.mp4 --gif queue.gif
+python examples/demo_video.py --backend metric --no-gif --output guarded.mp4
+python examples/demo_video.py --backend metric --policy review
 ```
 
-The first demo regenerates `output_demo.mp4` and `assets/demo_preview.gif`. The source plays at 25 Hz. The GIF uses 180 frames over six seconds. The HUD measures recent CPU throughput. The right panel is a tilted projection of a fitted flat road. The cuboids are schematic. Arrows show filtered motion, red circles show forecast conflict zones and thin contours show the selected track's 0.5, 1 and 2 second radii. Wide contours can extend beyond the visible grid. Bright centerline strokes have a fixed display width.
+On Windows PowerShell activate with `.venv\Scripts\Activate.ps1`. No input file is needed. The demo fetches and caches 200 real highway frames (960×540, eight seconds). The first command writes `guarded.mp4`. The second regenerates `output_demo.mp4` and `assets/demo_preview.gif`. The source plays at 25 Hz. The GIF uses 180 frames over six seconds. The HUD measures recent CPU throughput. The right panel is a tilted projection of a fitted flat road. The cuboids are schematic. Arrows show filtered motion, red circles show forecast conflict zones and thin contours show the selected track's 0.5, 1 and 2 second radii. Wide contours can extend beyond the visible grid. Bright centerline strokes have a fixed display width.
 
 ## Observe a camera or recording
 
@@ -130,10 +134,24 @@ Both modes decode real footage. With no paths, smoke mode uses the sample for th
 
 The optional `--encoder` extracts patch features for each real crop. Rust uses cosine distance alongside gated motion for association. Recalibrate when changing encoders. The default demo uses motion-only association to match its bundled profile. On three short clips, enabling the trained encoder reduced aggregate ID changes from 186 to 177, with a regression on one clip.
 
+## Limitations
+
+* Heavy occlusion, small distant objects, glare, darkness, rain, fog and snow can interrupt tracks or produce false motion. Severe-weather performance has no separate validation here.
+* A flat road, a centered principal point and a 70° horizontal field of view are assumptions. A steep angle, camera shake, zoom, curves and overpasses can invalidate estimated metres and TTC.
+* The motion network was trained on fixed CCTV. A missing plane can still yield an image-only warning. There is no ego-motion compensation or guaranteed 95% coverage on a new camera.
+
+## Roadmap
+
+1. Freeze thresholds and evaluate on new, camera-disjoint normal and crash video, with a breakdown by visibility and impact type.
+2. Improve pair recovery through occlusion and measure how often the predicted vehicle IDs match the actual participants.
+3. Validate range against surveyed camera geometry and measure tail latency on additional CPUs.
+
 ## Build and contribute
 
 ```sh
 cargo test --locked
+python -m pytest -v
+python -m benchmarks.real.compare_social benchmarks/real/social/before benchmarks/real/social/after
 cargo clippy --locked --all-targets -- -D warnings
 python benchmarks/motion.py
 python benchmarks/stress.py

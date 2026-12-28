@@ -28,7 +28,7 @@ def score(events, impact, bounds):
             x, y = e.point
             if left <= x <= right and top <= y <= bottom:
                 lead.append(delta)
-    return int(early), int(timely), int(bool(lead)), round(max(lead), 4) if lead else ""
+    return int(early), int(timely), int(bool(lead)), max(lead) if lead else ""
 
 
 def replay(root, row):

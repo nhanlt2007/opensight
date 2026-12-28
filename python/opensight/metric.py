@@ -13,6 +13,7 @@ from .bev_3d import AutoBEV
 from .conflict import LEVELS, ConflictNet, fuse
 from .pipeline import Keyframes
 from .realtime import WORLD_LABELS, WorldDetector
+from .social import PairEvidence, SocialConfig, project_pairs
 
 
 def error_bank(fps, with_speed=False):
@@ -32,12 +33,16 @@ class MetricSession:
         moving=False,
         calibrated=True,
         policy="guarded",
+        social=None,
     ):
         if not 1 <= fps <= 120:
             raise ValueError("Require FPS in [1,120]")
         if policy not in LEVELS:
             raise ValueError("Unknown collision policy")
         self.policy = policy
+        self.social = social if social is not None else SocialConfig(enabled=not moving)
+        if self.social.enabled and moving:
+            raise ValueError("Social scores require a fixed camera")
         self.conflict = None if moving else ConflictNet()
         self.worker = ThreadPoolExecutor(1, thread_name_prefix="cctv") if self.conflict else None
         self.fps = fps
@@ -66,6 +71,8 @@ class MetricSession:
             radius=1.0,
             max_missing=max(2, round(0.2 * self.fps)),
         )
+        self.social.apply(self.tracker)
+        self.evidence = PairEvidence()
         self.q = (
             self.tracker.calibrate(self.bank[0], gamma=0.02, speeds=self.bank[1])
             if self.bank
@@ -147,14 +154,19 @@ class MetricSession:
         alerts = self.alerts.step(f, live, self.age, boxes, size, plane)
         contacts = [a for a in alerts if a["kind"] == COLLISION]
         motion = pending.result() if pending else []
+        pairs = []
+        if self.social.enabled:
+            pairs = project_pairs(f, live, self.age, plane, boxes, size, self.fps)
+            self.evidence.update(ts, motion, pairs, live)
         if self.conflict:
-            alerts = fuse(motion, contacts, self.policy) + [
+            alerts = fuse(motion, contacts, self.policy, self.social) + [
                 a for a in alerts if a["kind"] != COLLISION
             ]
         return (
             {
                 "collision_policy": self.policy if self.conflict else "dashcam",
                 "motion_peaks": motion,
+                "social_pairs": pairs,
                 "metric_contacts": contacts,
                 "time_s": round(ts, 5),
                 "frame": self.flow.count - 1,

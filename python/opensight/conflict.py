@@ -4,6 +4,8 @@ from collections import deque
 
 import numpy as np
 
+from .social import SocialConfig
+
 LAGS = 8
 SIZE = (128, 72)
 
@@ -127,12 +129,108 @@ class ConflictNet:
                 (r["logit"] for r in self.previous if dist(r["point"], p["point"]) < 0.08),
                 default=0.0,
             )
+            if p["logit"] > 0.0:
+                p["convergence"] = flow_convergence(zoom[-3:-1], u, v)
             p["score"] = 0.63 * p["logit"] + 0.25 * max(0.0, prev) + 0.12 * other
         self.previous = candidates
         return candidates
 
 
-def fuse(candidates, contacts, policy):
+def flow_convergence(flow, u, v):
+    """Image-only corroboration when the metric pair cannot be recovered.
+
+    Compare 4x4 flow cells moving toward the same peak. Units are motion-map
+    pixels per 100 ms, never reported as metres, identities or a metric TTC.
+    """
+    import cv2
+
+    i, j = round(u * 256), round(v * 144)
+    left, right = max(0, i - 24), min(256, i + 24)
+    top, bottom = max(0, j - 24), min(144, j + 24)
+    patch = np.zeros((48, 48, 2), np.float32)
+    patch[24 + top - j : 24 + bottom - j, 24 + left - i : 24 + right - i] = flow[
+        :, top:bottom, left:right
+    ].transpose(1, 2, 0)
+    velocity = (
+        np.sinh(2 * cv2.resize(patch, (12, 12), interpolation=cv2.INTER_AREA)).reshape(-1, 2) * 0.5
+    )
+    v2 = (velocity**2).sum(1)
+    t = -(velocity * CELLS).sum(1) / (v2 + 0.1)
+    miss = CELLS + np.clip(t, 0.5, 8)[:, None] * velocity
+    eligible = (t > 0) & (t < 10) & ((miss**2).sum(1) < 49) & (v2 > 0.35)
+    if eligible.sum() < 2:
+        return 0.0
+    velocity, pos, t = velocity[eligible], CELLS[eligible], t[eligible]
+    speed = np.sqrt(v2[eligible])
+    unit = velocity / speed[:, None]
+    dx = pos[:, None] - pos
+    dv = velocity[:, None] - velocity
+    eta = np.clip(-(dv * dx).sum(-1) / (0.1 + (dv * dv).sum(-1)), 0.5, 10.0)
+    separation = dx + dv * eta[:, :, None]
+    same_place = (
+        ((dx * dx).sum(-1) > 64) & ((separation**2).sum(-1) < 25) & (np.abs(t[:, None] - t) < 4)
+    )
+    opposing = (1 - unit @ unit.T) * np.minimum(speed[:, None], speed)
+    return float(np.max(np.where(same_place, opposing, 0.0)))
+
+
+CELLS = (np.indices((12, 12))[::-1].reshape(2, -1).T - 5.5) * 4
+
+
+def guarded_conflict(peak, config):
+    """Require two lines of evidence. Keep motion-only warnings free of metric IDs."""
+    from .alerts import COLLISION
+
+    pair = peak.get("pair")
+    score = peak["score"]
+    prior = peak["prior"]
+    convergence = peak.get("convergence", 0.0)
+    # A weak peak needs tighter spatial/temporal agreement or stronger
+    # counterflow. This rejects ordinary turns around the same roundabout.
+    weak = score < config.corroborated_threshold
+    # Crossing/fast head-on closure can confirm a weaker motion peak.
+    strong = (
+        pair
+        and pair["closing_mps"] >= config.alert_closing
+        and peak["support"] >= (config.weak_support if weak else 0.45)
+    )
+    supported = (
+        strong
+        and prior >= 1.0
+        and score >= config.motion_threshold
+        and (
+            pair["risk"] >= config.alert_risk
+            or (score >= 3.0 and pair["risk"] >= config.alert_risk - 0.08)
+        )
+    )
+    # A single high logit can be caused by a queue or camera jitter.
+    opposed = (
+        convergence >= config.flow_threshold * (2 if weak else 1)
+        and score >= config.motion_threshold
+        and prior >= 0.5
+    )
+    persistent = score >= config.standalone_threshold and prior >= 2.75
+    if not (supported or opposed or persistent):
+        return None
+    event = {
+        "kind": COLLISION,
+        "ids": (),
+        "horizon_s": 1.1,
+        "source": "motion+flow" if opposed else "motion",
+        "evidence": score,
+        **peak,
+    }
+    if supported:
+        event.update(ids=pair["ids"], source="motion+social", evidence=score + peak["support"])
+        if pair["ttc"] is not None:
+            event["ttc"] = pair["ttc"]
+    return event
+
+
+DEFAULT_SOCIAL = SocialConfig()
+
+
+def fuse(candidates, contacts, policy, config=DEFAULT_SOCIAL):
     """Only attach metric IDs and TTC when the same location has geometric support."""
     from math import dist
 
@@ -140,6 +238,11 @@ def fuse(candidates, contacts, policy):
 
     events = []
     for peak in candidates:
+        if config.enabled and policy == "guarded" and "prior" in peak:
+            event = guarded_conflict(peak, config)
+            if event:
+                events.append(event)
+            continue
         nearest = min(contacts, key=lambda a: dist(a["point"], peak["point"]), default=None)
         support = nearest and dist(nearest["point"], peak["point"]) <= 0.08
         evidence = peak["score"] + (0.5 if support else 0.0)

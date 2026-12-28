@@ -250,7 +250,7 @@ def metric_demo(args):
     if not cap.isOpened():
         raise ValueError("Cannot open video")
     fps = cap.get(5)
-    session = MetricSession(fps, direction=args.direction)
+    session = MetricSession(fps, direction=args.direction, policy=args.policy or "guarded")
     view = Radar()
     count = warnings = peak = available = 0
     times = []
@@ -270,7 +270,7 @@ def metric_demo(args):
             output_params=["-preset", "ultrafast", "-threads", "2", "-movflags", "+faststart"],
         )
         log = args.log.open("w") if args.log else None
-        start = time.perf_counter()
+        start_ns = time.perf_counter_ns()
         try:
             writer.send(None)
             while not args.limit or count < args.limit:
@@ -296,7 +296,7 @@ def metric_demo(args):
             cap.release()
             if log:
                 log.close()
-        stop = time.perf_counter()
+        elapsed_ns = time.perf_counter_ns() - start_ns
         probe = cv2.VideoCapture(str(video))
         n = int(probe.get(7))
         probe.release()
@@ -306,7 +306,7 @@ def metric_demo(args):
             f"metric CPU frames={count} keyframes={session.flow.keyframes} peak_ids={peak} valid={available} collision_frames={warnings} updates={session.updates}"
         )
         print(
-            f"MP4 FPS={count / (stop - start):.2f} p50={np.median(times) * 1000:.2f}ms p95={np.percentile(times, 95) * 1000:.2f}ms max={max(times) * 1000:.2f}ms over_16.67ms={sum(t > 1 / 60 for t in times)}"
+            f"MP4 FPS={count * 10**9 / elapsed_ns} elapsed_ns={elapsed_ns} p50={np.median(times) * 1000}ms p95={np.percentile(times, 95) * 1000}ms max={max(times) * 1000}ms over_16.67ms={sum(t > 1 / 60 for t in times)}"
         )
         if not args.no_gif:
             with tempfile.TemporaryDirectory(dir=args.gif.parent) as directory:
@@ -314,7 +314,7 @@ def metric_demo(args):
                 encode_gif(video, preview, True)
                 with Image.open(preview) as gif:
                     print(
-                        f"GIF frames={gif.n_frames} combined FPS={count / (time.perf_counter() - start):.2f}"
+                        f"GIF frames={gif.n_frames} combined FPS={count * 10**9 / (time.perf_counter_ns() - start_ns)}"
                     )
                 os.replace(preview, args.gif)
         os.replace(video, args.output)
@@ -323,6 +323,11 @@ def metric_demo(args):
 def main():
     launch = time.perf_counter()
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument(
+        "--policy",
+        choices=("guarded", "balanced", "review"),
+        help="Collision policy for the metric HUD",
+    )
     p.add_argument("--input", type=Path)
     p.add_argument("--output", type=Path, default=Path("output_demo.mp4"))
     p.add_argument("--gif", type=Path, default=Path("assets/demo_preview.gif"))
@@ -375,6 +380,8 @@ def main():
         if args.direction and not 0 < sum(v * v for v in args.direction) < float("inf"):
             p.error("Invalid direction")
         return metric_demo(args)
+    if args.policy:
+        p.error("--policy requires --backend metric")
     if args.no_gif:
         p.error("--no-gif requires --backend metric")
     fast = args.backend == "realtime"

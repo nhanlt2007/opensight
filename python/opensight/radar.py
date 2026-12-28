@@ -208,8 +208,11 @@ class Radar:
             x = 26 + i * 10
             polygon(board, [(x, 53), (x + 6, 53), (x + 16, 27), (x + 10, 27)], GREEN)
         label(board, "OPENSIGHT", 78, 53, WHITE, 0.94, 2)
-        label(board, "/   05", 262, 51, GRAY, 0.63)
-        label(board, "YOLO-WORLD   +   IMM", 380, 50, GRAY, 0.56)
+        label(board, "/  05.1", 262, 51, GRAY, 0.63)
+        policy = report["collision_policy"].upper()
+        label(
+            board, f"{policy}   /   IMM + ACI", 375, 50, GOLD if policy == "REVIEW" else GRAY, 0.55
+        )
         cv2.rectangle(board, (674, 19), (836, 58), (42, 47, 18), -1)
         label(board, f"{fps:5.1f} FPS" if fps else "STARTING", 690, 46, GREEN, 0.67, 2)
         label(board, "GROUND RADAR", 888, 50, WHITE, 0.73, 2)
@@ -225,7 +228,9 @@ class Radar:
         cv2.rectangle(board, (497, 584), (840, 671), tuple(int(c * 0.20) for c in stripe), -1)
         cv2.rectangle(board, (497, 584), (501, 671), stripe, -1)
         caption = (
-            "PROJECTED CONFLICT"
+            "REVIEW CANDIDATE"
+            if policy == "REVIEW" and conflict
+            else "PROJECTED CONFLICT"
             if imminent
             else "MOTION CONFLICT"
             if conflict

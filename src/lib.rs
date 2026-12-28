@@ -12,6 +12,11 @@ impl Frame {
     fn modes(&self) -> &Vec<[f64; 3]> {
         &self.0.modes
     }
+    /// TTC-aware metric interactions, separate from the legacy risks array.
+    #[getter]
+    fn social(&self) -> &Vec<tracker::social_force::Interaction> {
+        &self.0.social
+    }
     /// Input detection index per output track. None means predicted only.
     #[getter]
     fn matches(&self) -> &Vec<Option<usize>> {
@@ -69,6 +74,32 @@ impl ConformalTracker {
             .map_err(PyValueError::new_err)?;
         e.metric = true;
         Ok(Self(e))
+    }
+    /// Set the optional metric risk field. No effect on the calibration bank.
+    #[pyo3(signature=(*,enabled=true,min_closing=1.5,queue_speed=0.8,margin=1.5,threshold=0.48))]
+    fn configure_social(
+        &mut self,
+        enabled: bool,
+        min_closing: f64,
+        queue_speed: f64,
+        margin: f64,
+        threshold: f64,
+    ) -> PyResult<()> {
+        if !self.0.metric {
+            return Err(PyValueError::new_err(
+                "social risk requires a metric tracker",
+            ));
+        }
+        let config = tracker::social_force::Config {
+            enabled,
+            min_closing,
+            queue_speed,
+            margin,
+            threshold,
+        };
+        config.validate().map_err(PyValueError::new_err)?;
+        self.0.social = config;
+        Ok(())
     }
     /// Pass one list of (x, y) centers per frame, including [] on dropped frames.
     fn update(&mut self, py: Python<'_>, centers: Vec<Point>) -> PyResult<Frame> {

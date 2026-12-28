@@ -72,3 +72,38 @@ q = core.calibrate(paths, gamma=0.02, speeds=speeds)
 ```
 
 This changes the uncertainty estimate only. Check the [paired replay](../benchmarks/RESULTS.md) before applying a bank to a different camera. An interval containing a large share of trajectories can still span several lanes.
+
+## Metric interaction field in 0.5.1
+
+The original IMM already nudges nearby moving forecasts apart. A second field now measures how much avoidance a pair would need. It leaves the forecast and swept-contact calculations intact so assumed avoidance cannot erase a predicted collision. Only the second field is controlled by the social switch.
+
+```python
+from opensight import ConformalTracker
+from opensight.metric import error_bank
+from opensight.social import SocialConfig
+
+tracker = ConformalTracker.metric(dt=0.04, steps=50)
+errors, speeds = error_bank(25, with_speed=True)
+tracker.calibrate(errors, gamma=0.02, speeds=speeds)
+SocialConfig(min_closing=2.0).apply(tracker)
+for i in range(21):
+    x = 16.0 - i * 0.32
+    frame = tracker.update([(-x, 24.0), (x, 24.0)])
+print(frame.social)
+tracker.configure_social(enabled=False)
+```
+
+Each row in `frame.social` contains `(id_a, id_b, eta_s, risk, fx, fz, closing_mps, heading_cos, contact_s)`. ETA refers to the closest sampled approach through 1.5 s. The final field is the existing optional swept-disc entry time over the full horizon. A near miss may have no entry. Only an entry strictly between 0.03 and 1.5 seconds can supply TTC for the social warning. The original `frame.risks` rows retain four fields.
+
+For position difference **r** and velocity difference **v** in ground coordinates, closing speed is −**r**·**v** / ‖**r**‖. A valid pair needs two currently observed tracks, a calibrated tube for each, positive radial approach and a closer future separation within the contact diameter plus margin. Both discs with uncertainty must overlap at the same forecast sample in [0.5, 1.5] s. Projection uses estimated metres. A failed fit, stale observation, missing radius or nearly coincident centers suppresses this evidence.
+
+Let c be closing speed, h the heading cosine (zero when a heading is unreliable), g the nonnegative closest clearance in metres and u the positive contact time within 1.5 s or otherwise ETA. The implementation uses
+
+```text
+demand = c/(c+3) × (1−0.25h) × exp(−g/1.4) / (1+0.25u)
+force on A = 6 × demand × r/‖r‖
+force on B = −force on A
+risk = 1 − exp(−2 × demand)
+```
+
+The vector is a heuristic avoidance demand. Its scale has no measured acceleration calibration. The risk score is dimensionless. It is not a crash probability. See [the Rust implementation](../src/tracker/social_force.rs) and [alert policy](guard.md).

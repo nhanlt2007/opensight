@@ -1,0 +1,14 @@
+{
+  "enabled": true,
+  "min_closing": 1.5,
+  "queue_speed": 0.8,
+  "margin": 1.5,
+  "threshold": 0.48,
+  "alert_closing": 4.5,
+  "alert_risk": 0.68,
+  "motion_threshold": 1.5,
+  "flow_threshold": 2.5,
+  "weak_support": 0.7,
+  "corroborated_threshold": 2.75,
+  "standalone_threshold": 3.8
+}

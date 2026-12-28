@@ -19,7 +19,18 @@ opensight guard --source cctv.mp4 --policy balanced --jsonl balanced.jsonl
 opensight guard --source cctv.mp4 --policy review --jsonl review.jsonl
 ```
 
-The default **guarded** profile uses a score threshold of 3.25. **Balanced** uses 2.25 and **review** uses 0.50. Use review to collect possible locations for manual inspection. It can trigger on almost every ordinary traffic clip. Keep external notifications off for review. The three settings only affect the fixed-view collision channel. A dashcam continues to use camera-relative estimates and rejects other policies.
+The default **guarded** policy requires a recent nearby motion peak and one of the three conditions below. **Balanced** and **review** retain their previous logit thresholds of 2.25 and 0.50, with a 0.5 bonus for a nearby metric contact. Review is intended for offline inspection. It flags most normal clips. Keep external notifications off for review. Dashcams use camera-relative estimates and reject other policies.
+
+* **Motion with a metric pair** requires both tracks to be live, at least 0.16 s old (minimum three frames), a projected conflict within 0.08 normalized image distance and support no older than 0.15 s. The default minimum closing speed is 4.5 m/s. The current motion score must reach 1.5 with a recent score of at least 1.0. Risk needs to reach 0.68, relaxed by 0.08 at a motion score of 3 or more. Support discounts risk by distance and elapsed time. Weak motion below 2.75 requires support of 0.70 instead of 0.45.
+* **Motion with opposing flow** requires local motion vectors moving toward the same area, a score of 1.5, previous score of 0.5 and convergence of 2.5 (5 for weak motion). Flow uses the motion map in pixels per 100 ms.
+* **Persistent motion** requires a score of 3.8 and a previous score of 2.75. The prior is the largest nearby peak 0.04–0.30 s earlier. The two motion-only routes leave event IDs empty and omit TTC. An unconfirmed pair can still appear in diagnostic fields.
+
+These are heuristic scores. See [the full defaults](../examples/social.json) and [paired measurements](../benchmarks/RESULTS.md). Use a JSON object with any subset of the keys. Rust applies `min_closing` to radial speed and `queue_speed` to relative speed in m/s, `margin` to closest clearance in metres and `threshold` to the pair score. Remaining settings control the fixed-camera warning decision. Disabling the field restores the 0.5.0 decision rule with threshold 3.25.
+
+```sh
+opensight guard --source cctv.mp4 --social-config examples/social.json --jsonl social.jsonl
+opensight guard --source cctv.mp4 --no-social --jsonl legacy.jsonl
+```
 
 A small supervised network processes eight past motion slices from two image resolutions, at up to 10 updates per second. Motion runs concurrently with detection. The caller waits for both branches on the current frame. A cut or time gap clears the motion history. A missing ground fit prevents metric contact estimation, while image motion can still produce a warning.
 
@@ -27,14 +38,14 @@ A fixed-view collision in `alerts` has a normalized image point, a score and a s
 
 ## What a warning means
 
-* **Metric contact** requires positive predicted time to contact below 1.5 seconds. For pairs, use radius 1 m per object, closing speed ≥1.25 m/s, peak pair speed ≥2 m/s and a 30 ms exclusion for existing contact. In fixed views, at least one box center must move a quarter of a box dimension in normalized image coordinates over a window of up to 0.4 s. Two consecutive candidate frames are required. On fixed cameras this contact can strengthen a nearby motion peak. On dashcams this rule directly triggers collision warnings. A perspective error or identity switch can still produce an alert.
+* **Metric contact** requires positive predicted time to contact below 1.5 seconds. For pairs, use radius 1 m per object, closing speed ≥1.25 m/s, peak pair speed ≥2 m/s and a 30 ms exclusion for existing contact. For the legacy contact bonus in fixed views, at least one box center must move a quarter of a box dimension in normalized image coordinates over a window of up to 0.4 s. Two consecutive candidate frames are required. Balanced, review and legacy guarded can use this bonus. The new guarded policy uses the separate pair tests above. On dashcams this rule directly triggers collision warnings. A perspective error or identity switch can still produce an alert.
 * **Cut-in** flags lateral convergence at short longitudinal separation, or movement toward a camera-relative corridor with `--dashcam`. It assumes approximately forward-facing axes. **Wrong-way** needs an explicit permitted direction in ground coordinates, for example `--direction 0 1` on a one-way view. The speed threshold against that direction is 2 m/s.
 * **Unseen road obstacle** means a nonstandard prompt match at score ≥0.25 within a forward corridor. This includes animals or cargo in the default vocabulary. The name does not establish novelty, drivable space or danger. A custom label such as “white van” also falls outside the default vehicle allowlist. Inspect the vocabulary before enabling notifications.
 * A separate `image_advisories` array records image-plane overlap candidates for analysis. These have separate IDs. They never trigger a bell, red metric warning or webhook. A rejected ground plane pauses metric alerts.
 
 ## Telemetry
 
-Each frame carries time, frame number, track generation, keyframe status, ground support fraction, estimated camera height, tracks, image advisories and confirmed rule alerts. Tracks include the full-resolution box, estimated position and velocity on the road, mode probabilities, age and forecast end radius. IDs can restart when the generation changes. The indicator `estimated` is never a survey certificate. The height and horizontal scale depend on an assumed 70-degree field of view, square pixels and a centered principal point.
+Each frame carries time, frame number, track generation, keyframe status, ground support fraction, estimated camera height, tracks, projected social pairs, image advisories and confirmed rule alerts. Tracks include the full-resolution box, estimated position and velocity on the road, mode probabilities, age and forecast end radius. IDs can restart when the generation changes. The indicator `estimated` is never a survey certificate. The height and horizontal scale depend on an assumed 70-degree field of view, square pixels and a centered principal point.
 
 Optional webhook delivery sends only time, a marker for estimated geometry and new alerts as JSON. The destination must use HTTPS, except for a local test receiver. A bounded eight-message queue, two-second per-event cooldown, short network timeouts and disabled redirects keep delivery off the inference thread. Failures or backlog are reported at shutdown. There is no persistent spool, signing, delivery guarantee or automatic retry. Restrict access to telemetry. No webhook is enabled by default.
 

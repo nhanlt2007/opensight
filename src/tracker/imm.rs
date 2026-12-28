@@ -26,16 +26,30 @@ fn diag(d: V) -> M {
 }
 
 // Fixed-size contiguous row updates allow LLVM to emit packed arithmetic.
-fn product(a: &M, b: &M) -> M {
-    from_fn(|i| {
-        let mut out = [0.; 7];
-        for (k, row) in b.iter().enumerate() {
-            for (dest, x) in out.iter_mut().zip(row) {
-                *dest += a[i][k] * x;
+fn covariance(f: &M, p: &M) -> M {
+    // Each transition row has at most four nonzero entries. Traverse in
+    // index order so the result follows the original FP accumulation order.
+    let mut fp = [[0.; 7]; 7];
+    for (i, row) in f.iter().enumerate() {
+        for (k, &v) in row.iter().enumerate() {
+            if v != 0. {
+                for (dest, x) in fp[i].iter_mut().zip(&p[k]) {
+                    *dest += v * x;
+                }
             }
         }
-        out
-    })
+    }
+    let mut out = [[0.; 7]; 7];
+    for (j, row) in f.iter().enumerate() {
+        for (k, &v) in row.iter().enumerate() {
+            if v != 0. {
+                for (i, a) in fp.iter().enumerate() {
+                    out[i][j] += a[k] * v;
+                }
+            }
+        }
+    }
+    out
 }
 fn propagate(x: V, h: f64, mode: usize) -> (V, M) {
     let mut f = diag([1., 1., 1., 1., 0., 0., 0.]);
@@ -79,8 +93,7 @@ fn propagate(x: V, h: f64, mode: usize) -> (V, M) {
 impl Model {
     fn predict(&mut self, dt: f64, mode: usize) {
         let (state, f) = propagate(self.state, dt, mode);
-        let ft = from_fn(|i| from_fn(|j| f[j][i]));
-        let mut p = product(&product(&f, &self.cov), &ft);
+        let mut p = covariance(&f, &self.cov);
         let q = [0.0003, 0.0003, 0.18, 0.18, 16., 16., 0.35];
         for i in 0..7 {
             p[i][i] += dt * q[i];
@@ -135,17 +148,15 @@ impl Bank {
         self.models = from_fn(|j| {
             let mix: [f64; 3] = from_fn(|i| self.weights[i] * TRANSITION[i][j] / prior[j]);
             let state = from_fn(|k| (0..3).map(|i| mix[i] * self.models[i].state[k]).sum());
-            let cov = from_fn(|a| {
-                from_fn(|b| {
-                    (0..3)
-                        .map(|i| {
-                            let m = &self.models[i];
-                            mix[i]
-                                * (m.cov[a][b] + (m.state[a] - state[a]) * (m.state[b] - state[b]))
-                        })
-                        .sum()
-                })
-            });
+            let mut cov = [[0.; 7]; 7];
+            for (m, weight) in self.models.iter().zip(mix) {
+                let delta: V = from_fn(|k| m.state[k] - state[k]);
+                for (a, row) in cov.iter_mut().enumerate() {
+                    for (b, x) in row.iter_mut().enumerate() {
+                        *x += weight * (m.cov[a][b] + delta[a] * delta[b]);
+                    }
+                }
+            }
             let mut model = Model { state, cov };
             model.predict(dt, j);
             model
@@ -171,27 +182,40 @@ impl Bank {
         let mut states: [V; 3] = from_fn(|i| self.models[i].state);
         let mean = self.mean();
         let severity = (mean[4].hypot(mean[5]) / 6. + mean[6].abs() * 1.5).min(1.);
+        let speed = mean[2].hypot(mean[3]);
+        let moving = (speed / 2.).min(1.);
+        let (sin, cos) = (states[2][6].clamp(-1.5, 1.5) * dt).sin_cos();
         let mut shift = [0.; 2];
         let mut drift = [0.; 2];
         let neighbors: Vec<_> = tracks
             .iter()
             .filter(|b| {
-                b.id != id && b.missed == 0 && (mean[0] - b.x[0]).hypot(mean[1] - b.y[0]) < 12.
+                b.id != id
+                    && b.missed == 0
+                    && (mean[0] - b.x[0]).powi(2) + (mean[1] - b.y[0]).powi(2) < 144.
             })
             .collect();
         (1..=steps)
             .map(|k| {
                 let t = k as f64 * dt;
+                // Open-loop rollout needs neither fresh Jacobians nor new
+                // trigonometry. Yaw and acceleration stay constant until braking.
+                let [cv, ca, ct] = &mut states;
                 let mut pos = [0.; 2];
-                for (j, x) in states.iter_mut().enumerate() {
-                    let last = *x;
-                    *x = propagate(last, dt, j).0;
-                    if j == 1 && last[2] * x[2] + last[3] * x[3] < 0. {
-                        x[2..6].fill(0.);
-                    }
-                    for i in 0..2 {
-                        pos[i] += x[i] * self.weights[j];
-                    }
+                let last = [ca[2], ca[3]];
+                let vel = [cos * ct[2] - sin * ct[3], sin * ct[2] + cos * ct[3]];
+                for i in 0..2 {
+                    cv[i] += dt * cv[2 + i];
+                    let a = ca[4 + i].clamp(-10., 10.);
+                    ca[i] = ca[i] + dt * ca[i + 2] + dt * dt * a / 2.;
+                    ca[i + 2] += dt * a;
+                    ct[i] += dt * (ct[2 + i] + vel[i]) / 2.;
+                    ct[i + 2] = vel[i];
+                    pos[i] =
+                        cv[i] * self.weights[0] + ca[i] * self.weights[1] + ct[i] * self.weights[2];
+                }
+                if last[0] * ca[2] + last[1] * ca[3] < 0. {
+                    ca[2..6].fill(0.);
                 }
                 let mut force = [0.; 2];
                 for b in &neighbors {
@@ -208,7 +232,7 @@ impl Bank {
                         }
                     }
                 }
-                let moving = (mean[2].hypot(mean[3]) / 2.).min(1.);
+
                 for i in 0..2 {
                     drift[i] += dt * force[i].clamp(-1.2, 1.2) * moving;
                     shift[i] += drift[i] * dt;
@@ -219,7 +243,7 @@ impl Bank {
                     pos[1],
                     q.map(|v| {
                         if normalized {
-                            let scale = super::metric_scale(mean[2].hypot(mean[3]), t);
+                            let scale = super::metric_scale(speed, t);
                             v * scale * (1. + 0.12 * severity * t.min(1.))
                         } else {
                             v * (1. + t * t) * (1. + severity * t.min(1.))
@@ -234,6 +258,24 @@ impl Bank {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn fast_rollout_matches_transition_for_all_three_models() {
+        let mut bank = Bank::new((0., 0.));
+        bank.weights = [0.25, 0.4, 0.35];
+        for m in &mut bank.models {
+            m.state = [7., -3., 9., 3., -1., 0.5, -0.6];
+        }
+        let mut states: [V; 3] = from_fn(|i| bank.models[i].state);
+        for (x, z, _) in bank.forecast(&[], 1, 75, 0.04, None, false) {
+            for (i, state) in states.iter_mut().enumerate() {
+                *state = propagate(*state, 0.04, i).0;
+            }
+            for (k, actual) in [x, z].into_iter().enumerate() {
+                let expected: f64 = states.iter().zip(bank.weights).map(|(s, w)| s[k] * w).sum();
+                assert!((actual - expected).abs() < 1e-12);
+            }
+        }
+    }
     #[test]
     fn follows_arc_and_brakes() {
         let mut turn = Bank::new((0., 0.));
