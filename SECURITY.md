@@ -17,7 +17,7 @@ identifying footage or model files in issues. Security fixes target main.
   The motion package has no Python runtime dependencies.
 * Use cargo audit and pip-audit on the exact environment you deploy. Scans cannot prove absence of defects.
 
-This is a research prototype. Forecasts are in the image plane. Perspective, camera motion,
+This is a research prototype. Forecasts use image coordinates or an estimated ground plane. Perspective, camera motion,
 occlusion and detection errors may create spurious alerts or hide hazards. Never use these
 outputs for driving, emergency response, safety-critical decisions or control.
 

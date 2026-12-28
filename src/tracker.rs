@@ -1,4 +1,5 @@
 //! Isotropic, independent axes share a single 3x3 covariance.
+mod imm;
 use rayon::prelude::*;
 use std::array::from_fn;
 
@@ -25,6 +26,7 @@ struct Track {
     missed: usize,
     detection: Option<usize>,
     appearance: Vec<f32>,
+    bank: Option<Box<imm::Bank>>,
 }
 impl Track {
     fn new(id: u64, (x, y): Point) -> Self {
@@ -36,9 +38,19 @@ impl Track {
             missed: 0,
             detection: None,
             appearance: vec![],
+            bank: None,
         }
     }
     fn predict(&mut self, dt: f64, velocity_only: bool) {
+        if let Some(b) = &mut self.bank {
+            b.predict(dt);
+            let m = b.mean();
+            self.x = [m[0], m[2], m[4]];
+            self.y = [m[1], m[3], m[5]];
+            self.missed += 1;
+            self.detection = None;
+            return;
+        }
         let f = [[1., dt, dt * dt / 2.], [0., 1., dt], [0., 0., 1.]];
         self.x = f.map(|row| dot(row, self.x));
         self.y = f.map(|row| dot(row, self.y));
@@ -54,6 +66,14 @@ impl Track {
         self.detection = None;
     }
     fn correct(&mut self, (x, y): Point) {
+        if let Some(b) = &mut self.bank {
+            b.correct((x, y));
+            let m = b.mean();
+            self.x = [m[0], m[2], m[4]];
+            self.y = [m[1], m[3], m[5]];
+            self.missed = 0;
+            return;
+        }
         let (dx, dy) = (x - self.x[0], y - self.y[0]);
         let k = self.p.map(|r| r[0] / (self.p[0][0] + 1.));
         for (i, gain) in k.iter().enumerate() {
@@ -100,6 +120,7 @@ pub struct Output {
     pub matches: Vec<Option<usize>>,
     pub overlaps: Vec<(u64, u64, f64)>,
     pub tubes: Vec<Tube>,
+    pub modes: Vec<[f64; 3]>,
     pub risks: Vec<Risk>,
 }
 
@@ -179,6 +200,7 @@ pub struct Engine {
     pub alpha: f64,
     pub q: Option<f64>,
     pub velocity_only: bool,
+    pub metric: bool,
     gate: f64,
     radius: f64,
     max_missing: usize,
@@ -212,6 +234,7 @@ impl Engine {
             q: None,
             adaptive: None,
             velocity_only: false,
+            metric: false,
             gate,
             radius,
             max_missing,
@@ -305,6 +328,9 @@ impl Engine {
                     return Err("too many active tracks; lower max_missing or increase gate");
                 }
                 let mut tr = Track::new(next, p);
+                if self.metric {
+                    tr.bank = Some(Box::new(imm::Bank::new(p)));
+                }
                 if self.velocity_only {
                     tr.p[2][2] = 0.;
                     tr.p[1][1] = 160000.;
@@ -319,23 +345,27 @@ impl Engine {
         }
         self.tracks = tracks;
         self.next_id = next;
-        let tubes: Vec<Tube> = self
-            .tracks
-            .iter()
-            .map(|tr| {
-                (1..=self.steps)
-                    .map(|i| {
-                        let t = i as f64 * self.dt;
-                        let (x, y) = if self.velocity_only {
-                            (tr.x[0] + t * tr.x[1], tr.y[0] + t * tr.y[1])
-                        } else {
-                            tr.at(t)
-                        };
-                        (x, y, self.q.map(|q| q * (1. + t * t)))
-                    })
-                    .collect()
-            })
-            .collect();
+        let forecast = |tr: &Track| {
+            if let Some(b) = &tr.bank {
+                return b.forecast(&self.tracks, tr.id, self.steps, self.dt, self.q);
+            }
+            (1..=self.steps)
+                .map(|i| {
+                    let t = i as f64 * self.dt;
+                    let (x, y) = if self.velocity_only {
+                        (tr.x[0] + t * tr.x[1], tr.y[0] + t * tr.y[1])
+                    } else {
+                        tr.at(t)
+                    };
+                    (x, y, self.q.map(|q| q * (1. + t * t)))
+                })
+                .collect()
+        };
+        let tubes: Vec<Tube> = if self.metric && self.tracks.len() >= 32 {
+            self.tracks.par_iter().map(forecast).collect()
+        } else {
+            self.tracks.iter().map(forecast).collect()
+        };
         let horizon = self.dt * self.steps as f64;
         let row = |i: usize| {
             let mut hits = Vec::new();
@@ -351,9 +381,11 @@ impl Engine {
                             <= r + horizon * (x[1] - y[1]).abs()
                                 + 0.5 * horizon * horizon * (x[2] - y[2]).abs()
                     };
-                    if reachable(a.x, b.x) && reachable(a.y, b.y) {
+                    if self.metric || (reachable(a.x, b.x) && reachable(a.y, b.y)) {
                         if let Some(step) = tubes[i].iter().zip(&tubes[j]).position(|(u, v)| {
-                            let limit = 2. * (self.radius + u.2.unwrap_or_default());
+                            let limit = 2. * self.radius
+                                + u.2.unwrap_or_default()
+                                + v.2.unwrap_or_default();
                             (u.0 - v.0).powi(2) + (u.1 - v.1).powi(2) <= limit * limit
                         }) {
                             overlaps.push((a.id, b.id, (step + 1) as f64 * self.dt));
@@ -379,6 +411,14 @@ impl Engine {
             overlaps.extend(intersections);
         }
         Ok(Output {
+            modes: if self.metric {
+                self.tracks
+                    .iter()
+                    .filter_map(|t| t.bank.as_ref().map(|b| b.weights))
+                    .collect()
+            } else {
+                vec![]
+            },
             matches: self.tracks.iter().map(|tr| tr.detection).collect(),
             overlaps,
             tracks: self.tracks.iter().map(Track::state).collect(),
@@ -398,7 +438,7 @@ fn contact(a: &Track, b: &Track, ta: &Tube, tb: &Tube, r: f64, dt: f64) -> Optio
     let h = dt * ta.len() as f64;
     let bound =
         |s: [f64; 3], t: [f64; 3]| r + h * (s[1] - t[1]).abs() + 0.5 * h * h * (s[2] - t[2]).abs();
-    if x.abs() > bound(a.x, b.x) || y.abs() > bound(a.y, b.y) {
+    if a.bank.is_none() && (x.abs() > bound(a.x, b.x) || y.abs() > bound(a.y, b.y)) {
         return None;
     }
     for (i, (u, v)) in ta.iter().zip(tb).enumerate() {

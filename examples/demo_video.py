@@ -214,9 +214,11 @@ def render(bgr, boxes, labels, plane, result, backend, index, source, events, sp
     return board
 
 
-def encode_gif(src, dst):
+def encode_gif(src, dst, metric=False):
     # Two-pass palette within a short, bounded filter graph.
     graph = "trim=duration=6,fps=30,scale=720:-1:flags=bicubic,split[a][b];[a]palettegen=max_colors=80[p];[b][p]paletteuse=dither=bayer:bayer_scale=5"
+    if metric:
+        graph = graph.replace("720:-1", "832:-1").replace("max_colors=80", "max_colors=96")
     subprocess.run(
         [
             ffmpeg.get_ffmpeg_exe(),
@@ -235,6 +237,88 @@ def encode_gif(src, dst):
     )
 
 
+def metric_demo(args):
+    from opensight.metric import MetricSession
+    from opensight.radar import HEIGHT, WIDTH, Radar
+    from opensight.sample import sample_video
+
+    cv2.setNumThreads(2)
+    src = args.input or sample_video(args.dense)
+    if src.resolve() in [a.resolve() for a in (args.output, args.gif, args.log) if a]:
+        raise ValueError("Do not overwrite input")
+    cap = cv2.VideoCapture(str(src))
+    if not cap.isOpened():
+        raise ValueError("Cannot open video")
+    fps = cap.get(5)
+    session = MetricSession(fps, direction=args.direction)
+    view = Radar()
+    count = warnings = peak = available = 0
+    times = []
+    for x in (args.output, args.gif, args.log):
+        if x:
+            x.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=args.output.parent) as tmp:
+        video = Path(tmp) / "render.mp4"
+        writer = ffmpeg.write_frames(
+            str(video),
+            (WIDTH, HEIGHT),
+            fps=fps,
+            codec="libx264",
+            quality=7,
+            macro_block_size=1,
+            pix_fmt_in="bgr24",
+            output_params=["-preset", "ultrafast", "-threads", "2", "-movflags", "+faststart"],
+        )
+        log = args.log.open("w") if args.log else None
+        start = time.perf_counter()
+        try:
+            writer.send(None)
+            while not args.limit or count < args.limit:
+                tick = time.perf_counter()
+                ok, image = cap.read()
+                if not ok:
+                    break
+                row, _, frame, live, tubes = session.step(
+                    image, cap.get(cv2.CAP_PROP_POS_MSEC) / 1000
+                )
+                speed = len(times[-30:]) / sum(times[-30:]) if times else 0
+                writer.send(view.draw(image, row, frame, live, tubes, speed))
+                if log:
+                    print(json.dumps(row, allow_nan=False), file=log)
+                peak = max(peak, len(live))
+                available += row["plane_support"] is not None
+                warnings += any("ttc" in e for e in row["alerts"])
+                count += 1
+                times.append(time.perf_counter() - tick)
+        finally:
+            writer.close()
+            cap.release()
+            if log:
+                log.close()
+        stop = time.perf_counter()
+        probe = cv2.VideoCapture(str(video))
+        n = int(probe.get(7))
+        probe.release()
+        if not count or n != count:
+            raise RuntimeError("Encoded frame count mismatch")
+        print(
+            f"metric CPU frames={count} keyframes={session.flow.keyframes} peak_ids={peak} valid={available} collision_frames={warnings} updates={session.updates}"
+        )
+        print(
+            f"MP4 FPS={count / (stop - start):.2f} p50={np.median(times) * 1000:.2f}ms p95={np.percentile(times, 95) * 1000:.2f}ms max={max(times) * 1000:.2f}ms over_16.67ms={sum(t > 1 / 60 for t in times)}"
+        )
+        if not args.no_gif:
+            with tempfile.TemporaryDirectory(dir=args.gif.parent) as directory:
+                preview = Path(directory) / "preview.gif"
+                encode_gif(video, preview, True)
+                with Image.open(preview) as gif:
+                    print(
+                        f"GIF frames={gif.n_frames} combined FPS={count / (time.perf_counter() - start):.2f}"
+                    )
+                os.replace(preview, args.gif)
+        os.replace(video, args.output)
+
+
 def main():
     launch = time.perf_counter()
     p = argparse.ArgumentParser(description=__doc__)
@@ -242,7 +326,9 @@ def main():
     p.add_argument("--output", type=Path, default=Path("output_demo.mp4"))
     p.add_argument("--gif", type=Path, default=Path("assets/demo_preview.gif"))
     p.add_argument(
-        "--backend", choices=["realtime", "auto", "mobileclip", "torchvision"], default="auto"
+        "--backend",
+        choices=["metric", "realtime", "auto", "mobileclip", "torchvision"],
+        default="auto",
     )
     p.add_argument("--dense", action="store_true", help="MVI_40871 traffic queue (image space)")
     p.add_argument("--rule", action="append", help="motion rule or MobileCLIP paraphrase")
@@ -264,6 +350,9 @@ def main():
     )
     p.add_argument("--limit", type=int, default=0)
     p.add_argument("--log", type=Path, help="optional per-frame JSONL diagnostics")
+    p.add_argument(
+        "--no-gif", action="store_true", help="Metric mode only, omit offline GIF encoding"
+    )
     args = p.parse_args()
     if args.output.suffix.lower() != ".mp4" or args.gif.suffix.lower() != ".gif" or args.limit < 0:
         p.error("Require an MP4 output, GIF preview and nonnegative limit")
@@ -279,6 +368,14 @@ def main():
         if y
     ):
         p.error("Input and output paths must be distinct")
+    if args.backend == "metric":
+        if args.encoder or args.query or args.rule or args.camera or args.calibration:
+            p.error("Metric uses the exported vocabulary, automatic plane and guard rules")
+        if args.direction and not 0 < sum(v * v for v in args.direction) < float("inf"):
+            p.error("Invalid direction")
+        return metric_demo(args)
+    if args.no_gif:
+        p.error("--no-gif requires --backend metric")
     fast = args.backend == "realtime"
     if fast and args.encoder:
         p.error("The LK5 backend uses motion association")

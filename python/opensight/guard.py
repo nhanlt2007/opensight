@@ -1,0 +1,157 @@
+"""Local, read-only camera observer. Never actuates a vehicle."""
+
+import argparse
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+import cv2
+
+from .alerts import Notifications
+from .metric import MetricSession
+
+
+def capture(source):
+    if source.isdecimal():
+        return cv2.VideoCapture(int(source))
+    if source.lower().startswith(("rtsp://", "rtsps://")):
+        return cv2.VideoCapture(
+            source,
+            cv2.CAP_FFMPEG,
+            [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 8000, cv2.CAP_PROP_READ_TIMEOUT_MSEC, 4000],
+        )
+    if not Path(source).is_file():
+        raise ValueError("Source must be an existing video, webcam index or RTSP URL")
+    return cv2.VideoCapture(source)
+
+
+def overlay(image, row):
+    hot = {i for e in row["alerts"] for i in e["ids"]}
+    for t in row["tracks"]:
+        l, y, r, b = map(round, t["box"])
+        color = (60, 45, 241) if t["id"] in hot else (177, 224, 63)
+        cv2.rectangle(image, (l, y), (r, b), color, 2)
+        cv2.putText(
+            image,
+            f"{t['id']} {t['label']} ~{t['z_m']:.1f}m",
+            (l, max(15, y - 3)),
+            0,
+            0.46,
+            color,
+            1,
+            cv2.LINE_AA,
+        )
+    text = "Estimated ground / research" if row["plane_support"] else "NO GROUND / alerts paused"
+    if row["alerts"]:
+        event = row["alerts"][0]
+        text = event["kind"].upper().replace("_", " ")
+        if "ttc" in event:
+            text += f"  {event['ttc']:.2f}s"
+    cv2.rectangle(image, (0, 0), (image.shape[1], 36), (56, 30, 171) if hot else (30, 23, 12), -1)
+    cv2.putText(image, text, (10, 25), 0, 0.62, (255, 255, 255), 2, cv2.LINE_AA)
+    return image
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="opensight")
+    sub = p.add_subparsers(required=True)
+    g = sub.add_parser("guard", help=__doc__)
+    g.add_argument(
+        "--source",
+        required=True,
+        help="MP4, RTSP URL or webcam index. Use env:NAME for private URLs",
+    )
+    g.add_argument("--jsonl", type=Path)
+    g.add_argument("--webhook-env", help="Environment variable holding HTTPS destination")
+    g.add_argument("--bell", action="store_true")
+    g.add_argument("--show", action="store_true")
+    g.add_argument(
+        "--dashcam",
+        action="store_true",
+        help="Also predict relative contact with the camera vehicle",
+    )
+    g.add_argument(
+        "--direction",
+        type=float,
+        nargs=2,
+        help="Allowed ground direction X Z for a single direction camera",
+    )
+    g.add_argument("--limit", type=int, default=0)
+    g.add_argument("--fps", type=float, help="Override nominal frame rate")
+    g.add_argument("--record", type=Path, help="Save HUD as MP4")
+    a = p.parse_args(argv)
+    if a.direction and not 0 < sum(v * v for v in a.direction) < float("inf"):
+        p.error("Choose a finite, nonzero direction")
+    if a.limit < 0:
+        p.error("Invalid limit")
+    src = os.environ.get(a.source[4:]) if a.source.startswith("env:") else a.source
+    if not src:
+        p.error("Empty source")
+    if a.record and a.record.suffix.lower() != ".mp4":
+        p.error("Choose an MP4 file")
+    targets = [v.resolve() for v in (a.record, a.jsonl) if v]
+    if len(set(targets)) != len(targets) or ("://" not in src and Path(src).resolve() in targets):
+        p.error("Conflicting file paths")
+    url = os.environ.get(a.webhook_env) if a.webhook_env else None
+    if a.webhook_env and not url:
+        p.error("Webhook environment variable is empty")
+    cv2.setNumThreads(2)
+    live = src.isdecimal() or "://" in src
+    cap = capture(src)
+    if not cap.isOpened():
+        p.error("Cannot open camera or video")
+    fps = a.fps or cap.get(cv2.CAP_PROP_FPS)
+    if not 1 <= fps <= 120:
+        p.error("Invalid stream rate, provide --fps")
+    stream = writer = notifier = None
+    n = alerts = 0
+    try:
+        session = MetricSession(fps, direction=a.direction, moving=a.dashcam)
+        notifier = Notifications(url, a.bell)
+        for path in targets:
+            path.parent.mkdir(parents=True, exist_ok=True)
+        stream = a.jsonl.open("w", encoding="utf8") if a.jsonl else sys.stdout
+        start = time.monotonic()
+        while not a.limit or n < a.limit:
+            ok, im = cap.read()
+            if not ok:
+                if live or n == 0:
+                    raise OSError("Input interrupted or empty")
+                break
+            ts = time.monotonic() - start if live else cap.get(cv2.CAP_PROP_POS_MSEC) / 1000
+            row, *_ = session.step(im, ts)
+            print(json.dumps(row, allow_nan=False, separators=(",", ":")), file=stream, flush=True)
+            notifier.send(row)
+            n += 1
+            alerts += bool(row["alerts"])
+            if a.show or a.record:
+                overlay(im, row)
+            if a.record:
+                if writer is None:
+                    writer = cv2.VideoWriter(
+                        str(a.record), cv2.VideoWriter_fourcc(*"mp4v"), fps, im.shape[1::-1]
+                    )
+                    if not writer.isOpened():
+                        raise OSError("Cannot write HUD")
+                writer.write(im)
+            if a.show:
+                cv2.imshow("OpenSight / research only", im)
+                if cv2.waitKey(1) & 255 in (27, ord("q")):
+                    break
+        print(f"frames={n} alert_frames={alerts} ACI_updates={session.updates}", file=sys.stderr)
+    finally:
+        cap.release()
+        if writer is not None:
+            writer.release()
+        if stream is not None and stream is not sys.stdout:
+            stream.close()
+        if notifier:
+            notifier.close()
+        if a.show:
+            cv2.destroyAllWindows()
+
+
+if __name__ == "__main__":
+    main()

@@ -8,6 +8,10 @@ use tracker::{quantile, Engine, Output, Point, Risk, State, Tube};
 struct Frame(Output);
 #[pymethods]
 impl Frame {
+    #[getter]
+    fn modes(&self) -> &Vec<[f64; 3]> {
+        &self.0.modes
+    }
     /// Input detection index per output track. None means predicted only.
     #[getter]
     fn matches(&self) -> &Vec<Option<usize>> {
@@ -56,6 +60,15 @@ impl ConformalTracker {
                 Self(e)
             })
             .map_err(PyValueError::new_err)
+    }
+    /// Metric IMM tracker. Centers, gate and disc radius are in metres.
+    #[staticmethod]
+    #[pyo3(signature=(*,dt,steps,gate=3.,radius=1.,max_missing=4))]
+    fn metric(dt: f64, steps: usize, gate: f64, radius: f64, max_missing: usize) -> PyResult<Self> {
+        let mut e = Engine::new(dt, steps, 0.05, gate, radius, max_missing)
+            .map_err(PyValueError::new_err)?;
+        e.metric = true;
+        Ok(Self(e))
     }
     /// Pass one list of (x, y) centers per frame, including [] on dropped frames.
     fn update(&mut self, py: Python<'_>, centers: Vec<Point>) -> PyResult<Frame> {

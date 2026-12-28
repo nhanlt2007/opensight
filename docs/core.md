@@ -37,3 +37,18 @@ Call `tracker.calibrate(rows, gamma=0.02)` for the optional bounded ACI variant.
 Rust updates the error budget a by gamma × (target − miss), clipped to [0.01 × target, target]. A miss lowers a and can widen the next tube. Hits gradually relax it. From n sorted calibration scores, take the larger of the split rank and 1 + the 95th percentile of Binomial(n, 1−a), capped at n. This tolerance adjustment can saturate and cannot extrapolate beyond the largest observed score.
 
 The video session observes only the first completed path per continuous Rust identity, using tracked detections as a proxy and discarding interrupted windows. Feedback is global to the camera, delayed by two seconds and subject to tracking errors. It cannot anticipate an individual sudden turn. Clipping, dependence, selection and proxy outcomes prevent a distribution-free guarantee under arbitrary shift.
+
+## Metric IMM mode in 0.4
+
+```python
+from opensight import ConformalTracker
+tracker = ConformalTracker.metric(dt=1/25, steps=50, radius=1.0, gate=2.7)
+frame = tracker.update([(2.0, 16.0), (-1.0, 20.0)])
+print(frame.modes)
+```
+
+Coordinates are lateral X and forward Z, both in estimated metres. The shared seven-dimensional state contains two positions, two velocities, two accelerations and yaw rate. The three modes use constant velocity, signed acceleration and coordinated turn. The third rotates velocity and integrates position with a trapezoidal step. Its analytic Jacobian propagates the covariance. Each filter begins with the conditional mixture of states and covariances from all three modes. Two independent scalar observations yield log likelihoods for the posterior probabilities in `frame.modes`.
+
+The forecast blends three open-loop rollouts at current posterior weights. Nearby moving actors get bounded, exponentially decaying repulsion from neighbors projected at constant velocity. This is an interaction heuristic. It can deflect the prediction away from a real collision. Swept contact follows the resulting curved paths and includes contact between samples. For metric tracks Rust checks the full time range instead of using the constant-acceleration pruning bound.
+
+The metric calibration uses the same base path score as the split procedure. The issued radius is multiplied by 1 + s × min(t, 1), where s is the smaller of 1 and acceleration magnitude divided by 6 plus 1.5 times absolute yaw rate. The additional term is a conservative modeling choice. The bounded delayed update compares later matched positions to the actual issued radii. It never observes future human annotations at runtime. The camera-level bank is shared by all maneuvers. Small or poorly represented groups have no conditional coverage guarantee.

@@ -1,41 +1,73 @@
-# OpenSight · v0.3.0
+# OpenSight · v0.4.0
 
-![A traffic queue on UA-DETRAC MVI_40871 with live CPU throughput, tracks and projected image-space conflicts](assets/demo_preview.gif)
+![Real highway video with a tilted radar, estimated ground velocities, projected conflict and two-second forecast](assets/demo_preview.gif)
 
-**Track vehicles, forecast the next two seconds and inspect where forecasts fail.** Rust handles motion and conformal inference. Python runs the detector, optical flow, text queries and video renderer.
+**From one camera to an estimated 3D road plane.** OpenSight combines prompt-guided object detection, optical flow and a Rust motion filter. The radar shows projected contact, velocity and the extent of uncertainty. No hand-drawn homography is required.
 
 [![CI](https://github.com/nhanlt2007/opensight/actions/workflows/ci.yml/badge.svg)](https://github.com/nhanlt2007/opensight/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/code-MIT-16816c)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-306998)](pyproject.toml)
 
-[Tiếng Việt](docs/vi.md) · [Measured results](benchmarks/RESULTS.md) · [Calibration](docs/calibration.md) · [Rust API](docs/core.md) · [Security](SECURITY.md)
+[Tiếng Việt](docs/vi.md) · [Benchmarks and failures](benchmarks/RESULTS.md) · [Guard](docs/guard.md) · [Rust API](docs/core.md) · [Security](SECURITY.md)
 
-| Experiment | Observed result |
+| CPU experiment | Result |
 |---|---|
-| Highway with calibrated tubes, Apple M5 Pro CPU | **123.68 FPS** median, including MP4 encoding |
-| Dense queue in the GIF, image coordinates | **151.71 FPS** median, up to 17 simultaneous IDs |
-| Highway with asynchronous MobileCLIP queries | **100.10 FPS** in one run |
-| Two-second coverage, selected UA-DETRAC paths | **466/479** inside the tube at every step (97.29%) |
-| Real ACCIDENT CCTV clips | **20/48** warnings in the labeled region within 1.5 s before impact |
+| Highway, full 3D pipeline and MP4 | **90.98 FPS** median on Apple M5 Pro |
+| Dense queue, full 1,720 frames | **91.58 FPS** with 73 frames over 16.67 ms |
+| KITTI depth, 10 images | **5.35 m** mean absolute error |
+| UA-DETRAC, projected two-second paths | **351/353** covered, mean end radius **64.16 m** |
+| ACCIDENT, 48 real CCTV clips | **7/48** timely and localized metric warnings, down from 20/48 in the earlier image-space system |
+| Queue, frames with collision warnings | **53/1,720** (3.08%). No independent false-positive labels |
 
-The preview shows a **screen-space conflict**. No crash or avoidance maneuver is labeled in this clip. Red indicates predicted overlap. A queue can trigger false alarms. The source is 25 Hz, the GIF is resampled to 30 FPS and the HUD measures processing speed. **Research only. Do not use these alerts for vehicle control.** See [per-clip failures](benchmarks/real/accident.csv) and [tube widths](benchmarks/RESULTS.md).
+**Research preview. Do not use for driving decisions.** The red event in the GIF is a forecast on ordinary traffic. There is no labeled crash in this clip. The depth model assumes a field of view and can misjudge scale. Wide tubes, missed tracks and camera motion limit the usefulness of the forecasts. The crash recall target was missed.
 
-## Run on CPU
+## Run the radar
 
-Use Python 3.12 or 3.13 in a fresh virtual environment with stable Rust and a native linker.
+Use a fresh Python 3.12 or 3.13 virtual environment with stable Rust and a native linker. One-time preparation downloads and verifies the upstream checkpoints, then exports two CPU graphs.
 
 ```sh
 git clone https://github.com/nhanlt2007/opensight.git
 cd opensight
-python -m pip install -e ".[realtime,test,evaluation]"
+python -m pip install -e ".[realtime,vision,test,evaluation]"
+python -m opensight.bev_3d
+python -m opensight.realtime --world
+python examples/demo_video.py --backend metric
+python examples/demo_video.py --backend metric --dense --output queue.mp4 --gif queue.gif
+```
+
+The first demo regenerates `output_demo.mp4` and `assets/demo_preview.gif`. The source plays at 25 Hz. The GIF uses 180 frames over six seconds. The HUD measures recent CPU throughput. The right panel is a tilted projection of a fitted flat road. The cuboids are schematic. Arrows show filtered motion, red circles show forecast conflict zones and thin contours show the selected track's 0.5, 1 and 2 second radii. Wide contours can extend beyond the visible grid. Bright centerline strokes have a fixed display width.
+
+## Observe a camera or recording
+
+```sh
+opensight guard --source traffic.mp4 --jsonl runs/traffic.jsonl --record runs/hud.mp4
+opensight guard --source dashcam.mp4 --dashcam --show --bell
+opensight guard --source 0 --show
+opensight guard --source env:CAMERA_URL --webhook-env ALERT_URL --jsonl runs/live.jsonl
+```
+
+Use a private environment variable for RTSP credentials. The optional webhook posts alert metadata only. The terminal bell depends on local settings. Use `--direction 0 1` only when the allowed traffic direction is forward. [Guard thresholds and limitations](docs/guard.md) cover camera-relative motion, cut-ins, wrong-way travel, projected contact and unexpected objects.
+
+## Change the vocabulary
+
+The default model uses 12 prompts including motorcycle, pedestrian, deer, fallen cargo and tire on road. The model computes detections with those text features in the network. Lucas–Kanade propagates boxes for four more frames. To replace the vocabulary, re-export the graph. This overrides the cached default and disables the bundled calibration until the original prompts are restored. Custom categories can trigger the obstacle rule.
+
+```sh
+python -m opensight.realtime --world --prompt car --prompt motorcycle --prompt "fallen cargo" --prompt dog
+python examples/demo_video.py --backend metric --input street.mp4 --output local.mp4 --no-gif
+python -m opensight.realtime --world
+```
+
+Open vocabulary does not imply reliable detection of arbitrary hazards. The model still needs suitable prompts. Erratic behavior is a motion problem and has no dedicated classifier here. [Depth Anything V2 Metric Outdoor Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Metric-Outdoor-Small-hf), [YOLO-World](https://docs.ultralytics.com/models/yolo-world/) and [CLIP](https://huggingface.co/timm/vit_base_patch32_clip_224.openai) have separate terms. Review [Ultralytics licensing](https://www.ultralytics.com/license). Weights are stored under `OPENSIGHT_CACHE` and excluded from Git.
+
+## Earlier image and road-plane modes
+
+```sh
 python -m opensight.realtime
-python examples/demo_video.py --backend realtime --dense --rule "imminent collision"
 python examples/demo_video.py --backend realtime --output highway.mp4 --gif highway.gif
 ```
 
-The one-time export checks the upstream YOLO11n checkpoint SHA-256 before loading it and writes a 512×288 ONNX model into `OPENSIGHT_CACHE` (default `~/.cache/opensight`). You can pass `--weights /path/to/yolo11n.pt` to the exporter. Each built-in video uses a checksum-verified range of about 14 MB. The dense command regenerates `output_demo.mp4` and `assets/demo_preview.gif`. The highway command uses the bundled MVI_40191 profile.
-
-The CPU backend runs detection on frames 0, 5, 10 and so on. It measures motion in between with sparse forward/backward Lucas–Kanade flow. Rust associates observations and predicts motion every frame. New arrivals can wait four frames for detection. Without text queries this backend uses six COCO traffic categories. The optional model and export tooling are subject to [Ultralytics licensing](https://www.ultralytics.com/license). No weights ship in this repository.
+The earlier YOLO11n mode uses six COCO road labels with optional asynchronous MobileCLIP. The following text rules and camera-file options apply to the earlier modes. [Historical measurements](benchmarks/RESULTS-0.3.md) use a different detector and forecast model.
 
 ## Ask for objects and motion events
 
@@ -101,4 +133,4 @@ python benchmarks/stress.py
 
 Install `.[test]` for a minimal core build. The extension uses PyO3 and Rayon. The package is installed from this checkout and has no published PyPI release. [Contribution checklist](CONTRIBUTING.md).
 
-**Credits** · Original footage and annotations by Wen et al., [UA-DETRAC](https://arxiv.org/abs/1511.04136). The preview uses MVI_40871. The highway profiles use MVI_40191 via the [dataset mirror](https://huggingface.co/datasets/abhineet123/ua_detrac), marked [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes include cropping the time range, resizing, re-encoding, overlays and projection. MIT applies to the project code. Model weights and third-party assets retain their respective licenses.
+**Credits** · Original footage and annotations by Wen et al., [UA-DETRAC](https://arxiv.org/abs/1511.04136). The preview uses MVI_40191. The queue uses MVI_40871. The calibration bank uses projected annotations from training scenes 31, 33, 35 and 36 via the [dataset mirror](https://huggingface.co/datasets/abhineet123/ua_detrac), marked [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes include cropping the time range, resizing, re-encoding, overlays and projection. MIT applies to the project code. Model weights and third-party assets retain their respective licenses.
