@@ -152,6 +152,11 @@ def main(argv=None):
         help="Experimental fixed-camera event recovery (more false alarms)",
     )
     g.add_argument(
+        "--advance",
+        action="store_true",
+        help="Experimental early fixed-camera pair warnings with a pre-onset ranker",
+    )
+    g.add_argument(
         "--temporal",
         action="store_true",
         help="Experimental pair confirmation across frames, including hard braking",
@@ -165,7 +170,7 @@ def main(argv=None):
     g.add_argument(
         "--roundabout",
         action="store_true",
-        help="Require sustained pair evidence at a known roundabout",
+        help="Known roundabout. With --advance, enable more sensitive scoring (more false alarms)",
     )
     g.add_argument("--v11", action="store_true", help="Replay the 0.11 guarded policy")
     g.add_argument("--v10", action="store_true", help="Replay the 0.10 guarded policy")
@@ -188,8 +193,9 @@ def main(argv=None):
     ):
         flag = "--confirm-pair" if a.confirm_pair else "--require-pair"
         p.error(f"{flag} requires fixed-camera guarded with social and participants enabled")
-    if (a.temporal or a.recovery or a.v12 or a.roundabout) and (
-        (a.temporal and (a.recovery or a.v12))
+    if (a.advance or a.temporal or a.recovery or a.v12 or a.roundabout) and (
+        (a.advance and (a.temporal or a.recovery or a.v12))
+        or (a.temporal and (a.recovery or a.v12))
         or (a.recovery and a.v12)
         or (a.v12 and a.roundabout)
         or a.v11
@@ -203,7 +209,7 @@ def main(argv=None):
         or a.policy != "guarded"
     ):
         p.error(
-            "Select --v12 or --roundabout or --recovery or --temporal with fixed-camera guarded and no other compatibility flags"
+            "Select --v12 or --roundabout or --recovery or --temporal or --advance with fixed-camera guarded and no other compatibility flags"
         )
     if a.v11 and (
         a.v10
@@ -286,6 +292,7 @@ def main(argv=None):
             circulation=not a.v12,
             recovery=a.recovery,
             temporal=a.temporal,
+            advance=a.advance,
             roundabout=a.roundabout,
             parallel_depth=a.parallel_depth or a.fast,
         )

@@ -1,0 +1,85 @@
+"""File-level tests on TAD video labels, without using labels inside inference."""
+
+import argparse
+import csv
+import hashlib
+import json
+from pathlib import Path
+
+import cv2
+from opensight.alerts import COLLISION
+from opensight.bev_3d import MetricDepth
+from opensight.confirmation import PairConfirmation
+from opensight.metric import MetricSession
+from opensight.reader import FileReader
+from opensight.realtime import WorldDetector
+
+from .pair_report import rows
+
+ROOT = Path(__file__).parent / "v16"
+
+
+def evaluate(path, item, det, depth, options):
+    if hashlib.sha256(path.read_bytes()).hexdigest() != item["sha256"]:
+        raise ValueError(path)
+    cap = cv2.VideoCapture(str(path))
+    if not cap.isOpened():
+        raise ValueError(path)
+    reader = FileReader(cap, width=1280, prefetch=True)
+    session = MetricSession(cap.get(5), det, depth, parallel_depth=True, **options)
+    n = 0
+    events = []
+    confirmed = []
+    gate = PairConfirmation()
+    try:
+        while True:
+            ts, im = reader.read()
+            if im is None:
+                break
+            report = session.step(im, ts)[0]
+            for a in report["alerts"]:
+                if a["kind"] == COLLISION:
+                    events.append([n, ts, a["source"], list(a.get("image_ids", ())), a["point"]])
+            gate.apply(report)
+            if any(a["kind"] == COLLISION for a in report["alerts"]):
+                confirmed.append(n)
+            n += 1
+        if not n or abs(n - int(item["frames"])) > 2:
+            raise ValueError((path, n, item["frames"]))
+    finally:
+        reader.close()
+        session.close()
+        cap.release()
+    return {
+        "name": path.name,
+        "frames": n,
+        "events": json.dumps(events, separators=(",", ":")),
+        "confirmed": json.dumps(confirmed),
+    }
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("folder", type=Path)
+    p.add_argument("output", type=Path)
+    p.add_argument("--version", choices=["v15", "v16"], required=True)
+    p.add_argument("--index", type=int, default=0)
+    p.add_argument("--count", type=int, default=1)
+    a = p.parse_args()
+    if not 0 <= a.index < a.count:
+        p.error("Invalid shard")
+    cv2.setNumThreads(1)
+    det = WorldDetector(threads=2)
+    depth = MetricDepth()
+    options = {"temporal": True} if a.version == "v15" else {"advance": True}
+    with a.output.open("w") as f:
+        w = csv.DictWriter(
+            f, fieldnames=["name", "frames", "events", "confirmed"], lineterminator="\n"
+        )
+        w.writeheader()
+        for r in rows(ROOT / "tad.csv")[a.index :: a.count]:
+            path = a.folder / Path(r["path"]).name
+            result = evaluate(path, r, det, depth, options)
+            w.writerow(result)
+            f.flush()
+            print(result["name"], result["frames"], flush=True)

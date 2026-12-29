@@ -28,11 +28,30 @@ def plan(group):
     return rows(ROOT / (group + ".csv"))
 
 
-def replay(path, item, group, det, depth, baseline, temporal=False, fast=False):
+def replay(
+    path,
+    item,
+    group,
+    det,
+    depth,
+    baseline,
+    temporal=False,
+    fast=False,
+    advance=False,
+    sensitive=False,
+):
     if hashlib.sha256(path.read_bytes()).hexdigest() != item["sha256"]:
         raise ValueError(path)
     cap = cv2.VideoCapture(str(path))
-    opts = {"temporal": True} if temporal else {"recovery": not baseline}
+    opts = (
+        {"advance": True, "roundabout": True}
+        if sensitive
+        else {"advance": True}
+        if advance
+        else {"temporal": True}
+        if temporal
+        else {"recovery": not baseline}
+    )
     session = MetricSession(cap.get(5), det, depth, parallel_depth=fast, **opts)
     start = float(item.get("start") or 0)
     end = float(item.get("end") or 0)
@@ -101,6 +120,8 @@ if __name__ == "__main__":
     p.add_argument("output", type=Path)
     policy = p.add_mutually_exclusive_group()
     policy.add_argument("--v13", action="store_true")
+    policy.add_argument("--sensitive", action="store_true")
+    policy.add_argument("--advance", action="store_true")
     policy.add_argument("--temporal", action="store_true")
     p.add_argument(
         "--fast", action="store_true", help="Prefetch one frame and overlap depth with detection"
@@ -117,7 +138,16 @@ if __name__ == "__main__":
     with a.output.open("w") as stream:
         for i, item in enumerate(plan(a.group)[a.index :: a.count]):
             row, elapsed, late = replay(
-                a.folder / item["name"], item, a.group, det, depth, a.v13, a.temporal, a.fast
+                a.folder / item["name"],
+                item,
+                a.group,
+                det,
+                depth,
+                a.v13,
+                a.temporal,
+                a.fast,
+                a.advance,
+                a.sensitive,
             )
             if a.timing:
                 row.update(elapsed_ns=elapsed, late=late, fps=row["frames"] * 1e9 / elapsed)

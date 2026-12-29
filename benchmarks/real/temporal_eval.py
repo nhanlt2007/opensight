@@ -22,7 +22,7 @@ from .small_eval import overlap
 ROOT = Path(__file__).parent / "v15"
 
 
-def camera(folder, det, depth, policy):
+def camera(folder, det, depth, policy, first=1):
     hd = folder.suffix == ".mp4"
     fps, n = (15, 480) if hd else (25, 125)
     truth = defaultdict(dict)
@@ -44,7 +44,7 @@ def camera(folder, det, depth, policy):
     session = MetricSession(fps, det, depth, **policy)
     last = {}
     try:
-        for k in range(1, n + 1):
+        for k in range(first, first + n):
             if hd:
                 ok, im = cap.read()
                 if not ok or im.shape[:2] != (2160, 3840):
@@ -57,7 +57,7 @@ def camera(folder, det, depth, policy):
                 im = cv2.imread(str(path))
                 if im.shape[:2] != (540, 960):
                     raise ValueError(path)
-            report = session.step(im, (k - 1) / fps)[0]
+            report = session.step(im, (k - first) / fps)[0]
             tracks = report["image_tracks"]
             h, w = im.shape[:2]
             detections = [
@@ -88,7 +88,7 @@ def camera(folder, det, depth, policy):
                 "stable": sum(p <= same for p in pairs),
                 "switches": switches,
                 "alarms": sum(a["kind"] == COLLISION for a in report["alerts"]),
-                "sha256": digest.hexdigest() if k == n else "",
+                "sha256": digest.hexdigest() if k == first + n - 1 else "",
             }
     finally:
         session.close()
@@ -158,7 +158,7 @@ def incident(root, row, det, depth, policy, group):
 def jobs(group, folder):
     if group == "hd":
         return [folder / f"c{i}.mp4" for i in range(1, 5)]
-    if group == "ua":
+    if group in ("ua", "fresh"):
         return sorted(folder.glob("detrac_*"))
     if group == "rear":
         return [r for r in rows(ROOT / "rear.csv") if r["group"] == "marked"]
@@ -170,10 +170,10 @@ def jobs(group, folder):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("group", choices=["hd", "ua", "rear", "holdout", "openings", "normal"])
+    p.add_argument("group", choices=["hd", "ua", "fresh", "rear", "holdout", "openings", "normal"])
     p.add_argument("folder", type=Path)
     p.add_argument("output", type=Path)
-    p.add_argument("--version", choices=["v14", "v15"], required=True)
+    p.add_argument("--version", choices=["v14", "v15", "v16", "sensitive"], required=True)
     p.add_argument("--index", type=int, default=0)
     p.add_argument("--count", type=int, default=1)
     a = p.parse_args()
@@ -182,7 +182,11 @@ if __name__ == "__main__":
     cv2.setNumThreads(1)
     det = WorldDetector(threads=2)
     depth = MetricDepth()
-    policy = {"recovery": True} if a.version == "v14" else {"temporal": True}
+    policy = (
+        {"advance": True, "roundabout": True}
+        if a.version == "sensitive"
+        else {{"v14": "recovery", "v15": "temporal", "v16": "advance"}[a.version]: True}
+    )
     work = jobs(a.group, a.folder)[a.index :: a.count]
     if not work:
         raise ValueError("No inputs")
@@ -190,7 +194,7 @@ if __name__ == "__main__":
         writer = None
         for i, item in enumerate(work):
             data = (
-                camera(item, det, depth, policy)
+                camera(item, det, depth, policy, 376 if a.group == "fresh" else 1)
                 if isinstance(item, Path)
                 else [incident(a.folder, item, det, depth, policy, a.group)]
             )

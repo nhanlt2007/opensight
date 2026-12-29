@@ -11,6 +11,7 @@ class Bridge:
 
     def __init__(self):
         self.extended = False
+        self.occluded = False
         self.last = {}
         self.only_flow = {}
         self.previous = None
@@ -40,7 +41,7 @@ class Bridge:
             gap = ts - seen
             # Extra time requires long observed history and uninterrupted flow.
             limit = (
-                0.40
+                (0.50 if self.occluded and len(q) >= 6 and score >= 0.35 else 0.40)
                 if self.extended and len(q) >= 5 and i in self.only_flow and score >= 0.25
                 else 0.28
             )
@@ -84,6 +85,13 @@ class Bridge:
             if gap > 0.28:
                 # Never extend a projection after it leaves the occluder or drifts.
                 residual = hypot(((l + r) / 2 - u) / a, ((t + d) / 2 - v) / b)
+                if gap > 0.40 and (
+                    residual > 0.14
+                    or not any(
+                        0.16 < _overlap(coords, row[2:]) < 0.58 for row in rows[:observed_count]
+                    )
+                ):
+                    continue
                 if residual > 0.22 or not any(
                     0.10 < _overlap(coords, row[2:]) < 0.68 for row in rows[:observed_count]
                 ):

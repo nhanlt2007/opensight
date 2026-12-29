@@ -1,11 +1,11 @@
-# OpenSight 0.15.0
+# OpenSight 0.16.0
 
 [Trang chính](../README.md) · [Số đo](../benchmarks/RESULTS.md) · [Guard](guard.md)
 
 Trong môi trường ảo Python 3.12 hoặc 3.13 có Rust stable, chạy lần lượt các lệnh sau.
 
 ```sh
-git clone --branch v0.15.0 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.16.0 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m pip install "maturin>=1.10,<2"
 python -m pip install -e ".[realtime,vision,test,evaluation]" --no-build-isolation
@@ -19,30 +19,29 @@ Hai lệnh chuẩn bị tải trọng số và xuất ONNX trên máy. Demo ghi 
 
 Dùng `--source 0 --show` cho webcam, `--source env:CAMERA_URL` cho luồng RTSP đã được phép truy cập. Chế độ `--dashcam` chỉ ước lượng chuyển động tương đối với camera. Tùy chọn `--bell` phát tín hiệu chuông nếu terminal hỗ trợ. Cần khai báo hướng đi hợp lệ để kiểm tra đi ngược chiều. Không bật webhook ngoài hệ thống khi chưa xác định nơi nhận dữ liệu.
 
-## Kết quả v0.15.0
+## Kết quả v0.16.0
 
-Bật `--temporal` để xét chuyển động của cùng cặp xe qua nhiều khung hình, kể cả khi xe phía trước giảm tốc. Tùy chọn `--confirm-pair` yêu cầu ba lần ghi nhận cặp xe trong 0,4 giây trước khi gửi cảnh báo. Mặc định vẫn giữ chính sách cũ.
+Dùng `--advance` để chấm điểm từng cặp xe dựa trên chuyển động trước sự kiện và kiểm tra xe đang áp sát xe phía trước gần như đứng yên. Nếu còn đủ điểm ảnh bám theo xe bị che khuất một phần, hệ thống có thể giữ ID tối đa 0,5 giây. Chế độ mặc định vẫn giữ nguyên.
 
-| Chỉ số | Recovery 0.14 | Temporal 0.15 | Temporal có xác nhận |
+| Chỉ số | Temporal 0.15 | Advance 0.16 | Advance kèm roundabout |
 |---|---:|---:|---:|
-| Cảnh báo trong 1,5 giây trước khi sự kiện bắt đầu | 10/51 | 13/51 | 5/51 |
-| Cảnh báo từ 1,5 giây trước đến hết sự kiện | 27/51 | 33/51 | 15/51 |
-| Đúng cặp xe trên các cảnh vòng xoay có đánh dấu | 8/19 | 8/19 | 6/19 |
-| Đúng cặp xe trên các cảnh đâm sau HWID12 mới có đánh dấu | 2/9 | 2/9 | 1/9 |
-| Video vòng xoay bình thường có báo động, đã dùng huấn luyện | 2/66 | 4/66 | 0/66 |
+| Cảnh báo trong 1,5 giây trước khi sự kiện bắt đầu | 13/51 | 17/51 | 31/51 |
+| Cảnh báo sớm đúng cặp xe tại vòng xoay | 2/19 | 4/19 | 6/19 |
+| Video vòng xoay bình thường bị báo sai | 4/66 | 4/66 | 20/66 |
+| Video TAD bình thường bị báo sai | 53/127 | 23/127 | Chưa đo |
 
-**Chưa đạt đồng thời các mục tiêu.** 51 video vòng xoay có cả vụ suýt va chạm và được dùng để chọn ngưỡng. Mốc 33/51 chỉ phản ánh khả năng phát hiện trong cửa sổ rộng trên tập phát triển. Điểm đánh dấu cặp xe do AI đọc từ ảnh, chưa có người độc lập xác nhận.
+**Chưa có cấu hình nào đạt đồng thời các mục tiêu.** Cả 51 video vòng xoay, gồm cả vụ suýt va chạm, đã dùng khi chọn ngưỡng. 66 video bình thường thuộc tập huấn luyện. Chỉ nên dùng `--advance --roundabout` để xem lại video vì tỷ lệ báo sai cao.
 
-Trên 40 đoạn khác của bộ test UA-DETRAC, xác nhận cặp xe giảm số đoạn bị gắn cờ từ 7 xuống 2. Nhãn của bộ này dùng để theo dõi xe. Chưa đủ cơ sở kết luận tỷ lệ báo sai dưới 5% trên camera mới. Khi hai xe chồng hình, số lần giữ ổn định cả hai ID tăng từ 5.807 lên 5.865 trên 22.892 lần quan sát, số lần đổi ID tăng từ 33 lên 35.
+Trên nguồn cao tốc TAD mới, số video có cảnh báo giảm cả ở nhóm có nhãn tai nạn, từ 6/16 xuống 1/16. Một số video bắt đầu sau tai nạn nên không thể suy ra recall cảnh báo sớm từ nhãn này. Cặp xe đâm sau đúng trên HWID12 tăng từ 2/9 lên 3/9. Trên ACCIDENT, số ca đâm sau đúng cả vị trí và cặp xe giảm từ 3/7 xuống 1/7. Các điểm đánh dấu do AI đọc từ ảnh, chưa được người độc lập xác nhận.
 
-Trên Apple M5 Pro, tốc độ gộp của Temporal trên 11.558 khung hình tăng từ 59.92753722289217 FPS khi chạy tuần tự lên **65.34493274420122 FPS** khi bật `--fast`. Số video vượt 60 FPS tăng từ 15/51 lên 22/51. Phép đo tính từ giải mã đến tạo báo cáo, chưa tính dựng hình và ghi kết quả. Tùy chọn `--fast` chỉ dùng với tệp cục bộ, thu nhỏ chiều rộng tối đa còn 1280 pixel, đọc trước một khung hình và ước lượng độ sâu song song với nhận diện xe.
+Trên Apple M5 Pro, `--advance --fast` đạt 94.97541687264193 FPS gộp trên 11.558 khung hình, từ giải mã đến tạo báo cáo, chưa tính dựng hình hay ghi tệp. Có 31/51 video vượt 60 FPS. `--fast` chỉ dùng cho tệp cục bộ và giới hạn chiều rộng ở 1280 pixel.
 
 ```sh
-opensight guard --source traffic.mp4 --temporal --fast --jsonl runs/temporal.jsonl
-opensight guard --source traffic.mp4 --temporal --confirm-pair --jsonl runs/confirmed.jsonl
-python -m benchmarks.real.temporal_report
+opensight guard --source traffic.mp4 --advance --fast --jsonl runs/advance.jsonl
+opensight guard --source traffic.mp4 --advance --confirm-pair --fast --jsonl runs/confirmed.jsonl
+python -m benchmarks.real.advance_report
 ```
 
-**Chỉ dùng cho nghiên cứu.** Không dựa vào kết quả để quyết định lái xe. Trường `closing_pair` chỉ gợi ý cặp xe để xem lại, không kích hoạt cảnh báo.
+**Chỉ dùng cho nghiên cứu.** Không dựa vào kết quả để quyết định lái xe.
 
-[Chi tiết từng video](../benchmarks/real/v15) · [Phương pháp và kết quả](../benchmarks/RESULTS.md)
+[Chi tiết từng video](../benchmarks/real/v16) · [Phương pháp và kết quả](../benchmarks/RESULTS.md)

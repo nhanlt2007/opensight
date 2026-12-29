@@ -1,4 +1,4 @@
-# OpenSight · v0.15.0
+# OpenSight · v0.16.0
 
 ![Real highway video with radar, estimated ground velocities and two-second forecasts](assets/demo_preview.gif)
 
@@ -12,23 +12,22 @@ The GIF uses **review** on ordinary UA-DETRAC highway traffic. A red candidate i
 
 [Tiếng Việt](docs/vi.md) · [Benchmarks and failures](benchmarks/RESULTS.md) · [Guard](docs/guard.md) · [Rust API](docs/core.md) · [Security](SECURITY.md)
 
-## What changed in 0.15.0
+## What changed in 0.16.0
 
-The [temporal option](docs/temporal.md) checks whether the same vehicles keep closing, including during braking or a brief gap in detection. Add `--confirm-pair` to wait for three observations before emitting a collision alert. Both are optional. The default guard stays unchanged.
+[Advance](docs/advance.md) ranks vehicle pairs using motion observed before the annotated event. It adds a stopped-leader check and extends partially occluded tracks for up to half a second when pixel motion still supports them. Use `--advance` to try it. The default guard stays unchanged.
 
-**More event detections came with extra alarms.** The 51 roundabout recordings informed tuning. They contain collisions and near misses. Only 13 had a temporal warning before the annotated start.
+**No tested configuration met all three goals together.** On the same 51 roundabout development videos, the sensitive setting crossed 60% early recall but flagged 20 of 66 normal training clips. An early warning may concern the wrong vehicles.
 
-| On the same recordings | 0.14 recovery | 0.15 temporal | Temporal + confirmation |
+| Outcome | 0.15 temporal | 0.16 advance | Advance + roundabout |
 |---|---:|---:|---:|
-| Warning in the 1.5 seconds before onset | 10/51 | 13/51 | 5/51 |
-| Warning from 1.5 seconds before onset through event end | 27/51 | 33/51 | 15/51 |
-| Correct pair on marked roundabout examples | 8/19 | 8/19 | 6/19 |
-| Normal training recordings flagged | 2/66 | 4/66 | 0/66 |
-| Correct pair on newly marked HWID12 rear examples | 2/9 | 2/9 | 1/9 |
+| Warning in the 1.5 s before onset | 13/51 | 17/51 | 31/51 |
+| Early warning with matching vehicle IDs on marked cases | 2/19 | 4/19 | 6/19 |
+| Normal roundabout recordings flagged | 4/66 | 4/66 | 20/66 |
+| Normal TAD highway recordings flagged | 53/127 | 23/127 | Untested |
 
-On a later five-second segment from each of 40 UA-DETRAC test scenes, confirmation reduced the number flagged from 7 to 2. These are tracking sequences without verified incident labels. A false-alarm rate below 5% on new cameras remains unproven.
+On the new TAD source, alerts also fell from 6/16 to 1/16 accident-labeled files. Some show only the aftermath. A file-level flag cannot establish early detection. On nine previously marked HWID12 rear collisions the top pair matched in three cases, up from two. Joint location and identity on a separate seven-case ACCIDENT rear regression fell from three to one.
 
-On Apple M5 Pro, temporal processing with `--fast` reached **65.34493274420122 pooled FPS** across 11,558 frames, up from 59.92753722289217 in serial replay. Only 22/51 clips exceeded 60 FPS, up from 15/51. Timing includes decoding through report generation and excludes rendering and output. [Benchmarks and failures](benchmarks/RESULTS.md).
+On Apple M5 Pro, `--advance --fast` processed 11,558 frames at **94.97541687264193 pooled FPS** from decoding through report generation. Only 31/51 files exceeded 60 FPS. Rendering and output were excluded. [Methods, failures and raw results](benchmarks/RESULTS.md).
 
 **Research only.** The system misses collisions and may assign the wrong vehicles. Do not use it to make driving decisions.
 
@@ -37,7 +36,7 @@ On Apple M5 Pro, temporal processing with `--fast` reached **65.34493274420122 p
 Use a fresh Python 3.12 or 3.13 virtual environment with stable Rust and a native linker. One-time preparation downloads and verifies the upstream checkpoints, then exports two CPU graphs.
 
 ```sh
-git clone --branch v0.15.0 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.16.0 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m venv .venv
 source .venv/bin/activate
@@ -55,6 +54,7 @@ On Windows PowerShell activate with `.venv\Scripts\Activate.ps1`. No input file 
 
 ```sh
 opensight guard --source traffic.mp4 --jsonl runs/traffic.jsonl --record runs/hud.mp4
+opensight guard --source traffic.mp4 --advance --fast --jsonl runs/advance.jsonl
 opensight guard --source traffic.mp4 --temporal --fast --jsonl runs/temporal.jsonl
 opensight guard --source traffic.mp4 --temporal --confirm-pair --jsonl runs/confirmed.jsonl
 opensight guard --source traffic.mp4 --recovery --jsonl runs/recovery.jsonl
@@ -169,6 +169,7 @@ python -m benchmarks.real.attribution_report
 python -m benchmarks.real.junction_report
 python -m benchmarks.real.recovery_report
 python -m benchmarks.real.temporal_report
+python -m benchmarks.real.advance_report
 cargo clippy --locked --all-targets -- -D warnings
 python benchmarks/motion.py
 python benchmarks/stress.py

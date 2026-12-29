@@ -25,6 +25,8 @@ The default **guarded** policy [recovers short gaps with pixel motion](occlusion
 
 For local files, `--fast` limits width to 1280 pixels and overlaps decoding, detection and depth estimation. Omit it for live streams.
 
+Use [early pair ranking](advance.md) with `--advance` to score motion before onset. Combining it with `--roundabout` lowers the early warning threshold and produces more alerts. Reserve this combination for offline inspection.
+
 Use [temporal scoring](temporal.md) with `--temporal` for experimental fixed-camera pair detection. Add `--confirm-pair` to require repeated reports of the same two IDs. This removes anonymous and transient warnings and reduces recall. The optional `closing_pair` field is for inspection only. It never triggers a collision notification.
 
 ### Experimental recovery

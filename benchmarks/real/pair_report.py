@@ -8,7 +8,7 @@ ROOT = Path(__file__).parent / "v08"
 
 
 def rows(path):
-    with path.open() as stream:
+    with path.open(encoding="utf-8", newline="") as stream:
         return list(csv.DictReader(stream))
 
 

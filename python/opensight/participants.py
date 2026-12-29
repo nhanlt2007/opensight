@@ -24,6 +24,7 @@ def _velocity(q):
 class ImageTracks:
     def __init__(self, recover=False):
         self.recover = recover
+        self.direction_aware = False
         self.colors = {}
         self.reacquired = set()
         self.next_id = 1
@@ -72,6 +73,16 @@ class ImageTracks:
                         if dt > 0.3 and (difference > 0.23 or err > 0.55 or mismatch > 0.4):
                             continue
                         cost += 0.35 * difference
+                    # A newly visible box behind the expected path can belong
+                    # to a different car. Penalize direction reversal across a gap.
+                    if self.direction_aware and dt > 0.10 and len(q) >= 3:
+                        dx, dy = (u - q[-1][1]) / w, (v - q[-1][2]) / h
+                        a1, b1 = vx * dt / w, vy * dt / h
+                        speed = hypot(a1, b1)
+                        if speed > 0.10:
+                            backwards = -(a1 * dx + b1 * dy) / speed
+                            if backwards > 0.12:
+                                cost += min(0.55, backwards)
                     if dt > 0.14 and err < 0.55:
                         cost -= 0.15
                 if cost < (0.98 if self.recover else 0.85):

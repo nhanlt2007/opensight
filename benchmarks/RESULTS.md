@@ -1,98 +1,99 @@
-# OpenSight 0.15.0 · Roundabout warnings and identity checks
+# OpenSight 0.16.0 · How early was the warning?
 
-[0.14 results](RESULTS-0.14.0.md) · [Decision rules](../docs/temporal.md) · [Per-video ledgers](real/v15)
+[Previous release](RESULTS-0.15.0.md) · [Decision rules and training](../docs/advance.md) · [Per-recording data](real/v16)
 
-**The targets were not met together.** Temporal scoring raised the broad event count on development videos to 33/51. Thirteen had a warning before onset. Three-sample confirmation reduced warning frequency and removed 18 of those 33 event hits. No new labeled normal roundabout set was available to establish a false-alarm rate below 5%.
+**The 60% early recall and 5% false alarm targets were not met together.** The sensitive setting reached 31/51 on development videos at the cost of 20/66 false alarms on the normal training clips. The automatic setting gained nine early hits and lost five. On the independent TAD source it reduced false alarms but also missed more accident-labeled clips. All changes are opt-in. This release is for research.
 
 ## Roundabout development replay
 
-The three columns compare `guarded --recovery` from 0.14, `guarded --temporal` from 0.15, and the latter with `--confirm-pair`. The default policy remains unchanged. Each recording counts at most once per metric.
+The columns use fixed-camera guarded mode with `--temporal`, `--advance` and `--advance --roundabout` respectively. Each row counts recordings. [Roundabout-TAU](https://huggingface.co/datasets/yl4300/Roundabout-TAU/tree/489ae6e697cc7423b9c7fc53348e6bb4ae693536) category C includes near misses. Early means at least one collision alert with timestamp in **[start − 1.5 s, start)**. A lead of 0.1 s qualifies. The onset label can precede contact. An alarm alone does not identify the participants.
 
-| Recording-level outcome | Recovery | Temporal | Temporal + confirmation |
+| Outcome | 0.15 temporal | Advance | Sensitive |
 |---|---:|---:|---:|
-| Alarm in the 1.5 seconds before annotated onset | 10/51 | 13/51 | 5/51 |
-| Alarm from 1.5 seconds before onset through annotated end | 27/51 | 33/51 | 15/51 |
-| Same broad interval, at least one pair alarm | 26/51 | 32/51 | 15/51 |
-| Top pair matches near a marked frame | 8/19 | 8/19 | 6/19 |
-| Any alarm in eligible three-second openings of those events | 4/24 | 4/24 | 0/24 |
-| Other three-second openings with any alarm | 5/34 | 4/34 | 4/34 |
-| Full normal roundabout files flagged, training footage | 2/66 | 4/66 | 0/66 |
+| Early alarm | 13/51 | 17/51 | 31/51 |
+| Of those described as vehicle contact | 7/17 | 7/17 | 11/17 |
+| Early alarm with matching pair on marked cases | 2/19 | 4/19 | 6/19 |
+| Any alarm from 1.5 s before start through end | 33/51 | 33/51 | 43/51 |
+| Correct pair near the marked frame | 8/19 | 6/19 | 7/19 |
+| First three seconds flagged when onset ≥5 s | 4/24 | 8/24 | 11/24 |
+| Separate B/D opening segments flagged | 4/34 | 2/34 | 8/34 |
+| Complete normal A recordings flagged | 4/66 | 4/66 | 20/66 |
 
-The [Roundabout-TAU](https://huggingface.co/datasets/yl4300/Roundabout-TAU/tree/489ae6e697cc7423b9c7fc53348e6bb4ae693536) category C events include collisions and near misses. The early window excludes onset. A broad hit can occur after contact and can involve the wrong vehicle. On the 17 recordings whose descriptions indicate vehicle contact, temporal scoring produced 12 broad hits and seven early hits. The [subgroups](real/v14/strata.csv) are exploratory.
+The ranker was fitted on 62 earlier C files, 66 normal A files and 34 B/D openings preceding an event. The last two rows use training data. The 51 [evaluation events](real/v14/holdout.csv) have disjoint file hashes from these 162 clips. They informed model and threshold selection, including the high-sensitivity setting. No unused labeled C cohort was available for independent roundabout validation. The contact subgroup uses [description categories](real/v14/strata.csv).
 
-The 51 files were held out for 0.14 and then used to choose 0.15 parameters. The earlier 66 category A recordings and 34 B/D openings also informed development. All available category C files had already been used. The first three seconds of B/D and eligible C files precede a labeled event by at least two seconds. They are proxies for nuisance alerts. The full normal files are the only labeled negatives here. File-level rates depend on duration.
+Of the 34 misses with Advance, 14 had an alarm only at or after onset within the interval, 12 were silent, six had alarms exclusively outside the scoring window and two started at frame zero. These last two remain in the denominator. The median first lead among the 17 early hits was 0.5 s.
 
-## Unseen recordings and overlapping vehicles
+## Independent source with normal labels
 
-The raw temporal decision rules were set before inspecting the new camera scores. The notification filter was developed after the first UA-DETRAC interval and then evaluated on a second interval. Some locations may overlap earlier training or development sites. **New recordings do not guarantee new physical cameras.** Tracking annotations identify vehicles. They do not certify the absence of incidents. The following are alarm counts, without independent false-positive adjudication.
+We downloaded the [UnicomAI TAD benchmark](https://github.com/UnicomAI/UnicomBenchmark/tree/main/TADBench) from the authors' Google Drive link. The archive SHA-256 was `aacf5d0b076b6312954a6d2a6244f4a4ce35eef227c04b098c683efe076b1e3a`. The [143-file manifest](real/v16/tad.csv) includes all 127 normal files and the 16 test accident files. Both versions processed all 56,752 frames with independent cold sessions per file, width capped at 1280, two detector threads, one OpenCV thread, prefetch and parallel depth. Source sizes range from 640×480 to 2688×1520. TAD was not used for fitting or threshold selection. The inference code and weights were hashed before the new-policy replay. Physical camera independence and uniqueness of underlying incidents are unverified.
 
-| Camera footage | Recovery | Temporal | Temporal + confirmation |
+| Clips with any collision alert | 0.15 temporal | Advance | Advance + confirm-pair |
 |---|---:|---:|---:|
-| RoundaboutHD, first 32 s from each view | 2/4 | 1/4 | Unmeasured |
-| UA-DETRAC test frames 1–125 | 10/40 | 10/40 | 3/40 |
-| UA-DETRAC test frames 251–375 | Unmeasured | 7/40 | 2/40 |
+| Official normal test split | 6/16 | 0/16 | 0/16 |
+| Other normal files (TAD train split) | 47/111 | 23/111 | 13/111 |
+| All normal files | 53/127 | 23/127 | 13/127 |
+| Test accident files | 6/16 | 1/16 | 0/16 |
 
-The last count is exactly 5%. These 40 later segments use the same cameras as the earlier ones. The filter requires three distinct reports over at least 0.16 seconds and two fully observed pairs. [Raw evidence](real/v15/confirmation.csv) includes frame numbers, generations and IDs. All 80 segments start with empty state. The offline audit applies the count and time rules and a unit test checks them against the live implementation.
+False alarm rate is the fraction of complete normal recordings with one or more raw collision notifications before webhook cooldown. It depends on clip duration. For Advance the estimate is 18.11%, with a descriptive Wilson 95% interval of 12.38–25.71% if observations were independent. The zero on 16 test negatives does not establish a sub-5% rate. Some test positives show emergency response or stationary wrecks. No onset labels are available for this audit. The last row is an alert count, unsuitable for estimating early recall. The extra confirmation column applies the live filter to Advance reports. The original baseline log has no extra confirmation column.
 
-| Pair tracking, before → after | UA-DETRAC | RoundaboutHD |
+## Vehicle identity and occlusion
+
+We score the highest-evidence two-ID alarm near a marked frame in [anchor − 0.75 s, anchor + 0.35 s]. The two distinct IDs must contain the marked centers at the anchor and pass the [normalized center-distance check](real/pair_report.py), in either order. No alarm counts as a miss. For the early pair metric only alarms in the early interval qualify, with the same retrospective ID check. Point marks were made by an AI assistant without independent human review.
+
+* [HWID12](https://www.kaggle.com/datasets/landrykezebou/hwid12-highway-incidents-detection-dataset) rear cases were used for development. Compatible pairs existed in 7/9, and correct top pairs rose from 2/9 to 3/9.
+* An [additional TAD sample](real/v16/screen.csv) drew 48 train accident clips using Python 3.13, seed 1616 and random sampling from sorted MP4 archive paths. Seven visually interpretable examples were marked before scoring. Five had compatible pairs, two received a pair alarm near the mark and only one matched in each version. Selection favored visible vehicles. Several videos contain edits, overlays or repeated views. Only one mark was classified as rear-end. This is an exploratory identity test.
+* On the [59-file ACCIDENT regression](real/v13/manifest.csv), side-impact warnings localized before impact fell from 23/32 to 16/32. Joint location and pair matches stayed at 11/24. Rear localization fell from 4/9 to 1/9, and joint rear matches fell from 3/7 to 1/7. Three-second control flags fell from 3/16 to 1/16. These use the [previous scoring rules](RESULTS-0.15.0.md). Loss of short warnings outside confident roundabout views is a material regression.
+* For [UA-DETRAC](https://huggingface.co/datasets/abhineet123/ua_detrac/tree/72045f434a646e6dc9b04e251a4108705cdfa5bf) we used previously unscored frames 376–500 from all 39 test sequences long enough. These are new intervals in known sequences at 960×540 and 25 Hz. The 380-frame sequence was excluded. A pair overlaps if at least 20% of the smaller labeled box is covered. One-to-one matches require IoU ≥0.5. Both IDs must persist from the previous frame for a stable pair. An ID change within 0.5 s counts as a switch. Overlap is a proxy for occlusion.
+
+| UA-DETRAC, 4,875 frames | 0.15 temporal | Advance |
 |---|---:|---:|
-| Overlap observations | 22,892 | 478 |
-| Both vehicles matched | 6,019 → 6,074 | 35 → 35 |
-| Both IDs stable from previous frame | 5,807 → 5,865 | 30 → 30 |
-| ID switches across all matched vehicles | 33 → 35 | 19 → 19 |
+| Both vehicles matched in 22,783 overlap observations | 6,826 | 6,838 |
+| Both IDs stable across adjacent frames | 6,566 | 6,578 |
+| ID switches across matched vehicles | 48 | 49 |
 
-[RoundaboutHD](https://researchdata.bath.ac.uk/1574/) supplies four views of one junction. The replay uses frames 1–480 from each 3840×2160 stream at 15 Hz, resized to 1280×720. The local run retrieved the relevant MP4 data and index ranges from the archive. Per-scene digests include the original SCT ground truth and resized pixel bytes. [UA-DETRAC test](https://huggingface.co/datasets/abhineet123/ua_detrac/tree/72045f434a646e6dc9b04e251a4108705cdfa5bf) supplies 40 separate 960×540 sequences at 25 Hz. Tracking uses the first 125 frames per sequence. The later interval is for notification counts only. The one-to-one assignment requires IoU of at least 0.5. An overlap observation requires at least 20% of the smaller reference box to be covered. A switch counts a changed ID within half a second. Box overlap is an imperfect proxy for occlusion.
+## CPU throughput
 
-## Rear-end and collision-pair audits
+Apple M5 Pro, 15 physical cores, macOS 27.3.1, Python 3.13.14, OpenCV 5.1.0, ONNX Runtime 1.32.0, Rust 1.101.0. We retimed 0.15 before the change. One pass per policy, no parallel video replays during timing. Host load can vary. File processing uses four detector threads, one OpenCV thread, one-frame read-ahead and parallel depth. The 51 inputs include 25 at 320×180, three at 1920×1080 and 23 at 3840×2160. Width is capped at 1280. Every frame through annotated end + 0.5 s enters the pipeline. The timer includes decoding, resizing, model inference, state updates and report creation. It excludes initialization, rendering, encoding, JSONL I/O and notifications.
 
-After the previous release's 32 files, the remaining 121 [HWID12](https://www.kaggle.com/datasets/landrykezebou/hwid12-highway-incidents-detection-dataset) rear-collision files were screened on contact sheets. [The manifest](real/v15/rear.csv) retains every file. Files 126 and 127 have the same SHA-256 digest, leaving 120 unique contents. Neither was scored. Nine mostly stationary views with distinguishable vehicles received approximate image-center marks before inference. Other views were moving, unclear or unsuitable. Alternate edits of the same incident can occur. The pair in a multi-vehicle crash and the exact frame of contact can be ambiguous. These marks were made by an AI assistant and have no independent human confirmation.
-
-The highest-evidence pair in [mark − 0.75 s, mark + 0.35 s] must have two boxes covering the marked centers at the reference frame under the [same criterion as 0.14](real/pair_report.py). The test is retrospective. Missing alarms count as failures. Both vehicles could be matched in 7/9 cases. Both releases issued a pair in 2/9 windows and both pairs matched. Confirmation retained one. The separate review-only `closing_pair` diagnostic, added after looking at these misses, proposed three pairs on the nine marked frames and matched one. It abstained on five previous rear examples. This field has no safety role.
-
-The [ACCIDENT](https://www.kaggle.com/datasets/picekl/accident) regression replays the [same 59 files](real/v13/manifest.csv) as 0.14. A localized warning must fall in the labeled region strictly before impact with lead at most 1.5 s. Side-impact localization remained 23/32 and joint pair-plus-point matches remained 11/24. The supplementary rear cases remained 4/9 localized and 3/7 joint. The rear clips may share sources with earlier data. The new scoring does not establish improved rear-impact attribution.
-
-## CPU timing
-
-Apple M5 Pro, 15 physical cores, macOS 27.3.1, Python 3.13.14, OpenCV 5.1.0, ONNX Runtime 1.32.0 and Rust 1.101.0. Each timed replay uses one OpenCV thread, four detector threads, every frame through event end + 0.5 s, and the temporal mode including closing-pair diagnostics. Source counts are 25 at 320×180, three at 1920×1080 and 23 at 3840×2160. Inputs wider than 1280 are resized to 1280. Timing includes decode, resize, inference and guard reports. It excludes initialization, rendering, encoding, JSONL writing and notifications.
-
-| Temporal mode | Frames | Elapsed ns | Pooled FPS | Clips above 60 FPS | Steps over 1/60 s |
+| Mode | Frames | Elapsed ns | Pooled FPS | Files above 60 FPS | Steps over 1/60 s |
 |---|---:|---:|---:|---:|---:|
-| [Serial](real/v15/speed.csv) | 11558 | 192866260414 | 59.92753722289217 | 15/51 | 4700 |
-| [Parallel](real/v15/fast.csv) | 11558 | 176876760211 | 65.34493274420122 | 22/51 | 5182 |
+| Temporal | 11558 | 127962180126 | 90.32356270125463 | 23/51 | 2344 |
+| Advance | 11558 | 121694648790 | 94.97541687264193 | 31/51 | 2076 |
+| Sensitive | 11558 | 155111963204 | 74.51391731016363 | 21/51 | 3977 |
 
-`--fast` prefetches one frame and overlaps depth estimation with detection. Both replays used the same resize limit. Per-file frame and collision counts matched. An additional 86-frame CLI comparison produced identical JSONL. Pooled throughput improved while more individual steps missed the 60 Hz budget. These file replays do not measure live camera latency.
-
-The separate 200-frame review demo with MP4 output ran at 32.58350320666702 FPS during concurrent tests.
-
-The 128-center Rust metric workload went from 6401.491291411247 to 5097.8613503041815 median FPS across three runs of 600 steps each. A repeat measured 6716.36162332759 median FPS. The core algorithms are unchanged. The tracker benchmark excludes video and neural inference.
+Advance reached 57.093431503388054 pooled FPS on the 320×180 group. Pooled throughput does not imply a steady 60 Hz or measure live camera latency. The 200-frame review demo with MP4 encoding ran at 25.85412536907774 FPS during concurrent tests. The Rust benchmark for 128 metric centers measured 5983.142018710921 median FPS before and 6912.22372158595 after, across three runs of 600 steps. Rust algorithms did not change.
 
 ## Reproduce
 
-The offline audit checks paired inputs, counts, time intervals, ID matches, duplicated records and timing arithmetic. CI runs this audit from the committed CSV files. The video replays ran locally.
+The [offline report](real/advance_report.py) checks manifests, timing arithmetic, pair identity and raw alert records with the standard library. CI runs this command. Video replays ran locally.
 
 ```sh
-python -m benchmarks.real.temporal_report
+python -m benchmarks.real.advance_report
 ```
 
-For new measurements install the [quickstart dependencies](../README.md) and obtain the linked datasets under their original terms. Use the [0.14 layout](RESULTS-0.14.0.md) for the development and ACCIDENT replays. Put the HWID12 clips in data/rear. For camera numbers 1 through 4 copy each RoundaboutHD imagesc00N/video.mp4 and SCT/SCT_GT.txt to data/hd/cN.mp4 and data/hd/gtN.txt. Put the UA-DETRAC test sequence directories in data/ua/test and point data/ua/later to the same directories for the second interval. The replay reads only the frame ranges described above. No raw crash videos are distributed.
+For full runs install the [quickstart](../README.md) dependencies and obtain the datasets under their original terms. Follow the [previous layout](RESULTS-0.15.0.md) for Roundabout-TAU, HWID12, ACCIDENT and UA-DETRAC. For UA-DETRAC put the 39 eligible sequence folders with annotations and required frames in data/fresh. Place the TAD files from both manifests directly in data/tad by basename. The reference for temporal was the previous commit. The compatibility option is retained for reproduction. No raw accident footage is distributed.
 
 ```sh
 mkdir -p runs
-for version in v14 v15
+for v in v15 v16 sensitive
 do
-  python -m benchmarks.real.temporal_eval hd data/hd runs/hd_$version.csv --version "$version"
-  python -m benchmarks.real.temporal_eval ua data/ua/test runs/ua_$version.csv --version "$version"
-  python -m benchmarks.real.temporal_eval rear data/rear runs/rear_$version.csv --version "$version"
-  python -m benchmarks.real.temporal_eval holdout data/round runs/holdout_$version.csv --version "$version"
-  python -m benchmarks.real.temporal_eval openings data/round runs/openings_$version.csv --version "$version"
+  python -m benchmarks.real.temporal_eval holdout data/round runs/holdout_$v.csv --version "$v"
+  python -m benchmarks.real.temporal_eval openings data/round runs/openings_$v.csv --version "$v"
+  python -m benchmarks.real.temporal_eval normal data/normal runs/normal_$v.csv --version "$v"
 done
-python -m benchmarks.real.temporal_eval normal data/normal runs/normal_v15.csv --version v15
-python -m benchmarks.real.confirmation_eval data/ua runs/confirmation.csv
-python -m benchmarks.real.closing_eval data/rear runs/closing.csv
-python -m benchmarks.real.junction_eval data/metadata data/v13 runs/side.csv --v15
-python -m benchmarks.real.recovery_eval holdout data/round runs/speed.csv --temporal --timing
-python -m benchmarks.real.recovery_eval holdout data/round runs/fast.csv --temporal --timing --fast
+for v in v15 v16
+do
+  python -m benchmarks.real.temporal_eval rear data/rear runs/rear_$v.csv --version "$v"
+  python -m benchmarks.real.temporal_eval fresh data/fresh runs/fresh_$v.csv --version "$v"
+  python -m benchmarks.real.advance_eval data/tad runs/tad_$v.csv --version "$v"
+done
+python -m benchmarks.real.screen_eval data/tad runs/screened.csv
+python -m benchmarks.real.junction_eval data/metadata data/v13 runs/side.csv --v16
+for mode in temporal advance sensitive
+do
+  python -m benchmarks.real.recovery_eval holdout data/round runs/speed_$mode.csv --"$mode" --timing --fast
+done
 python -m benchmarks.social runs
 ```
 
-The two-thread accuracy replays preceded the addition of the review-only field. The timed run checks per-file frame and collision counts with that field enabled. The independent camera and rear clips do not supply a fresh labeled roundabout recall test.
+The ranker has a [separate training command](../docs/advance.md). The archive includes both pre-replay and final hashes. After the initial replay the timing harness gained a sensitive option and evaluator imports were sorted. Inference weights and policy sources remained unchanged.

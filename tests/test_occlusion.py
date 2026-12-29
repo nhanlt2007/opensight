@@ -245,3 +245,21 @@ def test_continuous_flow_extension_requires_a_partial_occluder():
         hidden = bridge.extend(ts, moving_frame(2 * i), tracker, visible, rows)
         assert (1 in hidden) == (i < 13)
         assert tracker.history[1][-1][0] == 0.20
+
+
+def test_advance_support_ends_at_half_a_second():
+    tracker, bridge = sequence()
+    bridge.extended = bridge.occluded = True
+    for i in range(4, 6):
+        ts = i / 20
+        rows = [("car", 0.8, 0.20 + 0.01 * i, 0.25, 0.40 + 0.01 * i, 70 / 120)]
+        visible = tracker.update(ts, rows)
+        bridge.extend(ts, moving_frame(2 * i), tracker, visible, rows)
+    for i in range(6, 17):
+        ts = i / 20
+        rows = [("car", 0.95, 0.366 + 0.01 * i, 0.25, 0.566 + 0.01 * i, 70 / 120)]
+        visible = tracker.update(ts, rows)
+        hidden = bridge.extend(ts, moving_frame(2 * i), tracker, visible, rows)
+        assert (1 in hidden) == (i <= 15)
+        if i <= 15:
+            assert tracker.history[1][-1][0] == 0.25

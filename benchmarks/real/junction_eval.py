@@ -56,6 +56,7 @@ def run(args):
                 circulation=not args.v12,
                 recovery=args.v14,
                 temporal=args.v15,
+                advance=args.v16,
                 control_duration=3,
                 observe=trace,
             )
@@ -81,6 +82,7 @@ if __name__ == "__main__":
     versions = p.add_mutually_exclusive_group()
     versions.add_argument("--v12", action="store_true")
     versions.add_argument("--v14", action="store_true")
+    versions.add_argument("--v16", action="store_true")
     versions.add_argument("--v15", action="store_true")
     p.add_argument("--index", type=int, default=0)
     p.add_argument("--count", type=int, default=1)

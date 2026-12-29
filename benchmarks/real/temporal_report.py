@@ -37,9 +37,9 @@ def confirmed(events):
     return out
 
 
-def audit(group, version, filtered=False):
+def audit(group, version, filtered=False, *, folder=ROOT):
     marks = {a["name"]: a for a in rows(OLD / "anchors.csv") + rows(ROOT / "rear.csv")}
-    data = rows(ROOT / f"{group}_{version}.csv")
+    data = rows(folder / f"{group}_{version}.csv")
     if group == "rear":
         ref = [a for a in rows(ROOT / "rear.csv") if a["group"] == "marked"]
     elif group == "normal":

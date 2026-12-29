@@ -55,8 +55,11 @@ class MetricSession:
         roundabout=False,
         recovery=False,
         temporal=False,
+        advance=False,
     ):
-        if temporal and (
+        if advance and temporal:
+            raise ValueError("Choose either advance or temporal")
+        if (advance or temporal) and (
             recovery
             or not circulation
             or not attribution
@@ -136,7 +139,14 @@ class MetricSession:
             raise ValueError("Roundabout mode requires the current fixed-camera guard")
         self.recovery = None
         self.closing = None
-        if temporal:
+        if advance:
+            from .advance import Advance
+
+            self.recovery = Advance(roundabout=roundabout)
+            self.participants.bridge.extended = True
+            self.participants.bridge.occluded = True
+            self.participants.tracks.direction_aware = True
+        elif temporal:
             from .closing import ClosingPair
             from .temporal import Temporal
 
