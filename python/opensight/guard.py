@@ -141,6 +141,12 @@ def main(argv=None):
         action="store_true",
         help="Run depth alongside keyframe detection on multicore CPUs",
     )
+    g.add_argument("--v12", action="store_true", help="Replay the 0.12 guarded policy")
+    g.add_argument(
+        "--roundabout",
+        action="store_true",
+        help="Require sustained pair evidence at a known roundabout",
+    )
     g.add_argument("--v11", action="store_true", help="Replay the 0.11 guarded policy")
     g.add_argument("--v10", action="store_true", help="Replay the 0.10 guarded policy")
     g.add_argument("--v09", action="store_true", help="Replay the 0.9 guarded policy")
@@ -161,6 +167,21 @@ def main(argv=None):
         a.dashcam or a.no_participants or not social.enabled or a.context or a.policy != "guarded"
     ):
         p.error("--require-pair requires fixed-camera guarded with social and participants enabled")
+    if (a.v12 or a.roundabout) and (
+        (a.v12 and a.roundabout)
+        or a.v11
+        or a.v10
+        or a.v09
+        or a.legacy_pairs
+        or a.no_participants
+        or a.dashcam
+        or a.context
+        or not social.enabled
+        or a.policy != "guarded"
+    ):
+        p.error(
+            "Select --v12 or --roundabout with fixed-camera guarded and no other compatibility flags"
+        )
     if a.v11 and (
         a.v10
         or a.v09
@@ -237,6 +258,8 @@ def main(argv=None):
             joint=not a.v09,
             bridge=not a.v10,
             attribution=not a.v11,
+            circulation=not a.v12,
+            roundabout=a.roundabout,
             parallel_depth=a.parallel_depth,
         )
         notifier = Notifications(url, a.bell)

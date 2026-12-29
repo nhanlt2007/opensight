@@ -36,6 +36,7 @@ def run(root, output, parts, index):
                 view_aware=True,
                 bridge=True,
                 attribution=True,
+                circulation=True,
             )
             writer.writerow(
                 [

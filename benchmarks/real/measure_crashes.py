@@ -20,7 +20,9 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("root", type=Path)
 parser.add_argument("ledger", type=Path)
 parser.add_argument("--parallel-depth", action="store_true")
-parser.add_argument("--v11", action="store_true", help="Replay the 0.11 policy and depth cadence")
+version = parser.add_mutually_exclusive_group()
+version.add_argument("--v12", action="store_true")
+version.add_argument("--v11", action="store_true", help="Replay the 0.11 policy and depth cadence")
 args = parser.parse_args()
 root = args.root
 with args.ledger.open() as f:
@@ -49,7 +51,12 @@ for row in plan:
     count = int(row["frames"])
     ticks = []
     session = MetricSession(
-        cap.get(5), detector, depth, parallel_depth=args.parallel_depth, attribution=not args.v11
+        cap.get(5),
+        detector,
+        depth,
+        parallel_depth=args.parallel_depth,
+        attribution=not args.v11,
+        circulation=not args.v12,
     )
     events = 0
     try:

@@ -39,6 +39,7 @@ def evaluate(root, output):
                 view_aware=True,
                 bridge=True,
                 attribution=True,
+                circulation=True,
             )
             record = {"clip": path.stem, "group": item["group"], **result}
             if writer is None:

@@ -1,4 +1,4 @@
-# OpenSight · v0.12.0
+# OpenSight · v0.13.0
 
 ![Real highway video with radar, estimated ground velocities and two-second forecasts](assets/demo_preview.gif)
 
@@ -12,24 +12,22 @@ The GIF uses **review** on ordinary UA-DETRAC highway traffic. A red candidate i
 
 [Tiếng Việt](docs/vi.md) · [Benchmarks and failures](benchmarks/RESULTS.md) · [Guard](docs/guard.md) · [Rust API](docs/core.md) · [Security](SECURITY.md)
 
-## What changed in 0.12.0
+## What changed in 0.13.0
 
-[Temporal pair verification](docs/attribution.md) checks whether the same two vehicles keep closing. It can carry their IDs across a short partial occlusion and rejects ambiguous alternatives. Use `--v11` to compare with the old guard. A tilde marks an image track recovered with optical flow.
+The [fixed-camera guard](docs/circulation.md) checks whether the same pair of vehicles keeps closing as it turns. In a recognized roundabout it requires two strong observations within 0.28 seconds. Use `--roundabout` for a known junction or `--v12` to replay the earlier policy.
 
-**The guard still produces frequent false alerts on roundabouts.** The mixed crash set informed a ranking correction. The separate check set contains only side-impact crashes. Do not extrapolate its recall to rear-end collisions.
+**Fewer false alarms came with more missed events.** The normal roundabout footage informed the changes. On a separate set of 32 incident clips, only 3 had an alarm in the 1.5 seconds before the annotated start, down from 15.
 
-| Paired real-video replay | 0.11 | 0.12 |
+| Real-video replay | 0.12 | 0.13 |
 |---|---:|---:|
-| Mixed crashes localized in the final 1.5 s | 50/85 | 51/85 |
-| Highest-ranked pair and location correct on marked mixed cases | 11/31 | 12/31 |
-| Rear-end crashes localized | 3/14 | 3/14 |
-| Correct pair and location on marked rear-end crashes | 2/11 | 2/11 |
-| Separate T-bone check, correct location | 26/32 | 27/32 |
-| Separate T-bone check, correct pair and location | 13/21 | 13/21 |
+| Normal roundabout recordings with any collision alert, reused | 44/66 | 1/66 |
+| Separate roundabout recordings with an alarm around the event | 21/32 | 6/32 |
+| Side impacts localized in the last 1.5 seconds | 23/32 | 23/32 |
+| Top pair and location correct on marked side impacts | 11/24 | 11/24 |
+| Supplementary rear impacts localized | 4/9 | 4/9 |
+| Top pair and location correct on marked rear impacts | 3/7 | 3/7 |
 
-Two previously used normal sets gave very different results. Guarded alerted on **0/99 HWID12** and **44/66 Roundabout-TAU** recordings. These file-level rates include all raw collision alerts. A target below 5% across camera angles was missed.
-
-Apple M5 Pro processed 6,505 mixed pre-impact frames at **78.34264270361571 FPS** pooled, including decoding and guarded reports. Only 69/85 clips exceeded 60 FPS in that pass. [Per-file data, timing repeats, evaluation rules and failures](benchmarks/RESULTS.md).
+On Apple M5 Pro, decoding through the guarded report ran at **65.77577396214365 FPS** pooled over 3,593 side-impact frames and **90.26162382318186 FPS** on seven roundabout recordings. These averages exclude rendering. [Timing, misses and evaluation limits](benchmarks/RESULTS.md).
 
 **Research only.** The system misses collisions and may assign the wrong vehicles. Do not use it to make driving decisions.
 
@@ -38,7 +36,7 @@ Apple M5 Pro processed 6,505 mixed pre-impact frames at **78.34264270361571 FPS*
 Use a fresh Python 3.12 or 3.13 virtual environment with stable Rust and a native linker. One-time preparation downloads and verifies the upstream checkpoints, then exports two CPU graphs.
 
 ```sh
-git clone --branch v0.12.0 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.13.0 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m venv .venv
 source .venv/bin/activate
@@ -148,7 +146,7 @@ The optional `--encoder` extracts patch features for each real crop. Rust uses c
 
 ## Roadmap
 
-1. Reduce roundabout alerts and test short rear-end approaches on new camera sites.
+1. Recover missed roundabout incidents and test short rear-end approaches at new sites.
 2. Have independent annotators track both participants over time and label braking onset and occlusion.
 3. Validate range against surveyed camera geometry and measure tail latency on additional CPUs.
 
@@ -164,6 +162,7 @@ python -m benchmarks.real.visibility_report
 python -m benchmarks.real.encounter_report
 python -m benchmarks.real.occlusion_report
 python -m benchmarks.real.attribution_report
+python -m benchmarks.real.junction_report
 cargo clippy --locked --all-targets -- -D warnings
 python benchmarks/motion.py
 python benchmarks/stress.py

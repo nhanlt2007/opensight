@@ -46,9 +46,11 @@ SCENES = (
 )
 
 
-def evaluate(folder, detector, depth, v10, attribution=False):
+def evaluate(folder, detector, depth, v10, attribution=False, circulation=False):
     truth = annotations(folder)
-    session = MetricSession(25, detector, depth, bridge=not v10, attribution=attribution)
+    session = MetricSession(
+        25, detector, depth, bridge=not v10, attribution=attribution, circulation=circulation
+    )
     last = {}
     digest = hashlib.sha256((folder / "annotations.csv").read_bytes())
     try:
@@ -106,8 +108,9 @@ if __name__ == "__main__":
     p.add_argument("out", type=Path)
     p.add_argument("--v10", action="store_true")
     p.add_argument("--v12", action="store_true")
+    p.add_argument("--v13", action="store_true")
     a = p.parse_args()
-    if a.v10 and a.v12:
+    if sum((a.v10, a.v12, a.v13)) > 1:
         p.error("Select one version")
     cv2.setNumThreads(1)
     detector, depth = WorldDetector(threads=2), MetricDepth()
@@ -115,7 +118,7 @@ if __name__ == "__main__":
         writer = None
         for scene in SCENES:
             (folder,) = a.root.glob(f"detrac_{scene}_MVI_*")
-            for row in evaluate(folder, detector, depth, a.v10, a.v12):
+            for row in evaluate(folder, detector, depth, a.v10, a.v12 or a.v13, a.v13):
                 if writer is None:
                     writer = csv.DictWriter(f, fieldnames=list(row), lineterminator="\n")
                     writer.writeheader()

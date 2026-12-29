@@ -51,6 +51,8 @@ class MetricSession:
         bridge=True,
         parallel_depth=False,
         attribution=True,
+        circulation=True,
+        roundabout=False,
     ):
         if not 1 <= fps <= 120:
             raise ValueError("Require FPS in [1,120]")
@@ -107,6 +109,13 @@ class MetricSession:
             self.attribution = Attribution()
             self.bev.interval = max(10, round(2 * fps / 5) * 5)
             self.bev.retry_interval = max(5, round(fps / 10) * 5)
+        self.circulation = None
+        if circulation and self.attribution:
+            from .circulation import Circulation
+
+            self.circulation = Circulation(roundabout)
+        elif roundabout:
+            raise ValueError("Roundabout mode requires the current fixed-camera guard")
         self.bank = (
             error_bank(fps, with_speed=True)
             if calibrated and tuple(self.flow.detector.labels.values()) == WORLD_LABELS
@@ -295,6 +304,10 @@ class MetricSession:
                     if self.visibility_check:
                         alerts, details["visibility_rejections"] = verify_visibility(
                             alerts, details["image_tracks"], self.conflict.history.prev
+                        )
+                    if self.circulation:
+                        alerts = self.circulation.step(
+                            image, ts, details, alerts, reset=not self.conflict.zoom.history
                         )
             elif event:
                 alerts.insert(0, event)
