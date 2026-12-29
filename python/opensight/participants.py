@@ -329,11 +329,12 @@ def confirmed(features, score, threshold):
 class Participants:
     """Frame-local links to metric IDs. Retain image histories across plane refits."""
 
-    def __init__(self, detector, *, enhanced=False):
+    def __init__(self, detector, *, enhanced=False, joint=False):
         import json
 
         from .visibility import Detail
 
+        self.joint = joint
         self.enhanced = enhanced
         self.focus_type = Detail if enhanced else Focus
         from pathlib import Path
@@ -386,6 +387,10 @@ class Participants:
                     "confirmed": confirmed(f, score, threshold),
                 }
             )
+            if self.joint:
+                from .encounter import describe
+
+                ranked[-1]["geometry"] = describe(f)
             if self.enhanced:
                 ranked[-1]["consistent"] = bool(
                     f[8]
@@ -395,7 +400,7 @@ class Participants:
                     and f[23] >= threshold / 6
                 )
         ranked.sort(key=lambda a: -a["evidence"])
-        top = ranked[:3]
+        top = ranked[: 8 if self.joint else 3]
         event = next(
             (
                 dict(a, kind=COLLISION, source="image_pair", horizon_s=1.3)

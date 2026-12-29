@@ -1,0 +1,7 @@
+clip,width,height,fps,declared_frames,focus,frames,type,impact_s,anchor_s,guarded_events,guarded_window,guarded_hit,guarded_lead,guarded_early,review_events,review_window,review_hit,review_lead,review_early,pair_events,pair_window,pair_hit,pair_lead,pair_early,pair_ids,pair_visible,pair_match,pair_joint,pair_top_lead,pair_any_match,proposal_events,proposal_window,proposal_hit,proposal_lead,proposal_early,proposal_ids,proposal_visible,proposal_match,proposal_joint,proposal_top_lead,proposal_any_match,ungated_events,ungated_window,ungated_hit,ungated_lead,ungated_early,compatible
+negative_samples_351,1280,720,29.97002997002997,335,38,335,,,,0,,0,,,21,,1,,,0,,0,,,,,,,,,14,,1,,,,,,,,,0,,0,,,
+negative_samples_357,1280,720,29.97002997002997,335,38,335,,,,0,,0,,,81,,1,,,0,,0,,,,,,,,,10,,1,,,,,,,,,0,,0,,,
+negative_samples_393,1280,720,30.0,237,27,237,,,,0,,0,,,116,,1,,,0,,0,,,,,,,,,0,,0,,,,,,,,,0,,0,,,
+negative_samples_413,1280,720,30.0,237,27,237,,,,0,,0,,,128,,1,,,0,,0,,,,,,,,,0,,0,,,,,,,,,0,,0,,,
+negative_samples_426,1280,720,30.0,237,27,237,,,,0,,0,,,139,,1,,,0,,0,,,,,,,,,2,,1,,,,,,,,,0,,0,,,
+negative_samples_428,1280,720,30.0,237,27,237,,,,0,,0,,,108,,1,,,0,,0,,,,,,,,,1,,1,,,,,,,,,0,,0,,,

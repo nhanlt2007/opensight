@@ -28,6 +28,8 @@ def replay(
     legacy_pairs=False,
     final=False,
     protect_pairs=False,
+    joint=False,
+    view_aware=False,
 ):
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
@@ -37,7 +39,15 @@ def replay(
     w, h = int(cap.get(3)), int(cap.get(4))
     stats = {"width": w, "height": h, "fps": fps, "declared_frames": total, "focus": 0}
     session = (
-        MetricSession(fps, detector, depth, visibility_check=final, protect_pairs=protect_pairs)
+        MetricSession(
+            fps,
+            detector,
+            depth,
+            visibility_check=final,
+            protect_pairs=protect_pairs,
+            joint=joint,
+            view_aware=view_aware,
+        )
         if visibility and not legacy_pairs
         else MetricSession(fps, detector, depth, legacy_pairs=True)
     )

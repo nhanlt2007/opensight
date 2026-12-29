@@ -1,8 +1,9 @@
-"""Replay all rear impacts and trace the first broken link in participant attribution."""
+"""Replay marked impacts and trace the first broken link in participant attribution."""
 
 import argparse
 import csv
 import hashlib
+import json
 from pathlib import Path
 
 import cv2
@@ -14,9 +15,23 @@ from .accident_data import selection
 from .pair_report import ROOT, match, rows
 
 
-def audit(path, detector, depth, label, anchor, prior, *, release=False):
+def audit(
+    path,
+    detector,
+    depth,
+    label,
+    anchor,
+    prior,
+    *,
+    release=False,
+    joint=False,
+    view_aware=False,
+    trace=False,
+):
     cap = cv2.VideoCapture(str(path))
-    session = MetricSession(cap.get(5), detector, depth, legacy_pairs=not release)
+    session = MetricSession(
+        cap.get(5), detector, depth, legacy_pairs=not release, joint=joint, view_aware=view_aware
+    )
     window = []
     boxes = {}
     try:
@@ -75,7 +90,23 @@ def audit(path, detector, depth, label, anchor, prior, *, release=False):
             if not int(prior["pair_match"])
             else "paired"
         )
+    evidence = {}
+    if trace:
+        top = max(alarms, key=lambda p: p["evidence"], default=None)
+        ids = top["image_ids"] if top else ()
+        if anchor["ax"] and " ".join(map(str, ids)) != prior["pair_ids"]:
+            raise ValueError("Participant ID drift: " + path.stem)
+        evidence = {
+            "impact_region": json.dumps([x, y, u, v], separators=(",", ":")),
+            "top_ids": " ".join(map(str, ids)),
+            "top_x": top["point"][0] if top else "",
+            "top_y": top["point"][1] if top else "",
+            "top_in_region": int(inside(top)) if top else "",
+            "geometry_only": int(top.get("geometry_only", False)) if top else "",
+            "tracked_boxes": json.dumps(boxes, allow_nan=False, separators=(",", ":")),
+        }
     return {
+        **evidence,
         "clip": path.stem,
         "guarded": reason,
         "anchor": links,
@@ -95,7 +126,15 @@ def main(args):
     cv2.setNumThreads(1)
     selection(args.crash)
     labels = {Path(r["path"]).stem: r for r in rows(args.crash / "metadata-real.csv")}
-    root = ROOT.parent / "v09/check" if args.check else ROOT
+    root = (
+        ROOT.parent / "v10/final"
+        if args.release_test
+        else ROOT.parent / "v10"
+        if args.v10_test
+        else ROOT.parent / "v09/check"
+        if args.check
+        else ROOT
+    )
     stats = {r["clip"]: r for r in rows(args.output / "fresh.csv")}
     hashes = {Path(r["name"]).stem: r["sha256"] for r in rows(root / "manifest.csv")}
     detector = WorldDetector()
@@ -107,7 +146,16 @@ def main(args):
             if hashlib.sha256(path.read_bytes()).hexdigest() != hashes[name]:
                 raise ValueError(path)
             item = audit(
-                path, detector, depth, labels[name], anchor, stats[name], release=args.check
+                path,
+                detector,
+                depth,
+                labels[name],
+                anchor,
+                stats[name],
+                release=args.check or args.v10_test or args.release_test,
+                joint=(args.v10_test or args.release_test) and not args.v09,
+                view_aware=args.release_test,
+                trace=args.v10_test or args.release_test,
             )
             if not i:
                 writer = csv.DictWriter(f, fieldnames=list(item), lineterminator="\n")
@@ -120,5 +168,12 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     for key in ("crash", "new", "output"):
         p.add_argument(key, type=Path)
-    p.add_argument("--check", action="store_true", help="Audit the v0.9 release set")
-    main(p.parse_args())
+    cohort = p.add_mutually_exclusive_group()
+    cohort.add_argument("--check", action="store_true", help="Audit the v0.9 release set")
+    cohort.add_argument("--v10-test", action="store_true")
+    cohort.add_argument("--release-test", action="store_true")
+    p.add_argument("--v09", action="store_true", help="Use 0.9 on the 0.10 test videos")
+    args = p.parse_args()
+    if args.v09 and not (args.v10_test or args.release_test):
+        p.error("--v09 requires --v10-test or --release-test")
+    main(args)

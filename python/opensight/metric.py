@@ -12,11 +12,13 @@ from .alerts import COLLISION, AlertLogic, ImageAdvisory
 from .approach import LocalEvidence, combine, verify_visibility
 from .bev_3d import AutoBEV
 from .conflict import LEVELS, ConflictNet, fuse
+from .encounter import Encounter, resolve
 from .longitudinal import Longitudinal, associate
 from .participants import Participants
 from .pipeline import Keyframes
 from .realtime import WORLD_LABELS, WorldDetector
 from .social import PairEvidence, SocialConfig, project_pairs
+from .viewpoint import Viewpoint, adjustment
 
 
 def error_bank(fps, with_speed=False):
@@ -44,6 +46,8 @@ class MetricSession:
         legacy_pairs=False,
         visibility_check=True,
         protect_pairs=True,
+        joint=True,
+        view_aware=True,
     ):
         if not 1 <= fps <= 120:
             raise ValueError("Require FPS in [1,120]")
@@ -72,14 +76,20 @@ class MetricSession:
         self.direction = direction
         self.moving = moving
         self.flow = Keyframes(detector or WorldDetector())
+        self.joint = joint and not legacy_pairs
         self.participants = (
-            Participants(self.flow.detector, enhanced=not legacy_pairs)
+            Participants(self.flow.detector, enhanced=not legacy_pairs, joint=self.joint)
             if self.rear and participants and not trial
             else None
         )
+        self.viewpoint = Viewpoint() if self.joint and self.participants and view_aware else None
         self.protect_pairs = protect_pairs
         self.visibility_check = visibility_check
-        self.local = LocalEvidence() if self.participants and not legacy_pairs else None
+        self.local = (
+            (Encounter() if self.joint else LocalEvidence())
+            if self.participants and not legacy_pairs
+            else None
+        )
         self.bev = AutoBEV(depth, interval=max(5, round(fps / 5) * 5), moving=moving)
         self.bank = (
             error_bank(fps, with_speed=True)
@@ -211,16 +221,29 @@ class MetricSession:
             )
             if self.local:
                 if pending is not None:
-                    level, measurements = self.local.measure(ts, motion, self.conflict)
+                    if self.joint:
+                        level, shift, measurements = self.local.measure(ts, motion, self.conflict)
+                        details.update(camera_shift=shift, background_activity=level)
+                        threshold = self.social.motion_threshold
+                        if self.viewpoint:
+                            score = self.viewpoint.update(
+                                image, ts, reset=not self.conflict.zoom.history
+                            )
+                            change = adjustment(score, shift)
+                            threshold += change
+                            details.update(street_score=score, view_adjustment=change)
+                        alerts = resolve(alerts, details, measurements, threshold)
+                    else:
+                        level, measurements = self.local.measure(ts, motion, self.conflict)
+                        alerts = combine(
+                            alerts,
+                            details,
+                            level,
+                            measurements,
+                            self.social.motion_threshold,
+                            protect_pairs=self.protect_pairs,
+                        )
                     details.update(background_activity=level, approaches=measurements)
-                    alerts = combine(
-                        alerts,
-                        details,
-                        level,
-                        measurements,
-                        self.social.motion_threshold,
-                        protect_pairs=self.protect_pairs,
-                    )
                     if self.visibility_check:
                         alerts, details["visibility_rejections"] = verify_visibility(
                             alerts, details["image_tracks"], self.conflict.history.prev

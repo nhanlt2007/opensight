@@ -13,7 +13,7 @@ from benchmarks.real.pair_report import rows
 PLAN = Path(__file__).resolve().parents[1] / "benchmarks/real/v09/fit.csv"
 
 
-def extract(roots, dest):
+def extract(roots, dest, *, plan=PLAN, scene_context=False):
     import cv2
     from opensight.approach import Approach
     from opensight.conflict import ConflictNet
@@ -24,7 +24,7 @@ def extract(roots, dest):
     selection(roots["base"])
     labels = {Path(a["path"]).name: a for a in rows(roots["base"] / "metadata-real.csv")}
     dest.mkdir(parents=True, exist_ok=True)
-    for row in rows(PLAN):
+    for row in rows(plan):
         version, group, name = row["version"], row["group"], row["clip"]
         directory = roots[version]
         if version != "base":
@@ -36,6 +36,10 @@ def extract(roots, dest):
         label = labels[name] if group == "fresh" else None
         net = ConflictNet(braking=True)
         motion = Approach()
+        if scene_context:
+            from opensight.encounter import Scene
+
+            scene = Scene()
         frames = []
         impact = 0
         try:
@@ -48,8 +52,10 @@ def extract(roots, dest):
                 if net.history.due is not None and ts + 1e-6 < net.history.due:
                     continue
                 peaks = net.step(cap.retrieve()[1], ts)
+                if scene_context:
+                    context = scene.step(net.history.prev, ts)
                 for p, f in motion.extract(ts, peaks, net.zoom.history):
-                    frames.append([ts, *p["point"], f])
+                    frames.append([ts, *p["point"], f + context if scene_context else f])
             if label:
                 if not cap.grab():
                     raise ValueError(path)
@@ -61,8 +67,8 @@ def extract(roots, dest):
         )
 
 
-def examples(cache):
-    for row in rows(PLAN):
+def examples(cache, plan=PLAN):
+    for row in rows(plan):
         path = cache / (Path(row["clip"]).stem + ".json")
         label, impact, frames = json.loads(path.read_text())
         if label:
@@ -88,8 +94,8 @@ def examples(cache):
             )
 
 
-def fit(cache):
-    features, truth, weights = zip(*examples(cache))
+def fit(cache, plan=PLAN):
+    features, truth, weights = zip(*examples(cache, plan))
     x, y, w = map(np.asarray, (features, truth, weights))
     if not y.any() or y.all() or not np.isfinite(x).all():
         raise ValueError("Invalid features or training classes")

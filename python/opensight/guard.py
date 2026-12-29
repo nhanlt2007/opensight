@@ -120,6 +120,7 @@ def main(argv=None):
     g.add_argument(
         "--legacy-pairs", action="store_true", help="Reproduce v0.8 participant decisions"
     )
+    g.add_argument("--v09", action="store_true", help="Replay the 0.9 guarded policy")
     g.add_argument("--fps", type=float, help="Override nominal frame rate")
     g.add_argument("--record", type=Path, help="Save HUD as MP4")
     a = p.parse_args(argv)
@@ -133,6 +134,15 @@ def main(argv=None):
         )
     except (ValueError, TypeError, OSError) as exc:
         p.error(str(exc))
+    if a.v09 and (
+        a.legacy_pairs
+        or a.no_participants
+        or a.dashcam
+        or a.context
+        or not social.enabled
+        or a.policy != "guarded"
+    ):
+        p.error("--v09 requires guarded with social and participants enabled and no --legacy-pairs")
     if a.legacy_pairs and (
         a.no_participants or a.dashcam or a.context or not social.enabled or a.policy != "guarded"
     ):
@@ -176,6 +186,7 @@ def main(argv=None):
             context=a.context,
             participants=not a.no_participants,
             legacy_pairs=a.legacy_pairs,
+            joint=not a.v09,
         )
         notifier = Notifications(url, a.bell)
         for path in targets:

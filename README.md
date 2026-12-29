@@ -1,4 +1,4 @@
-# OpenSight · v0.9.0
+# OpenSight · v0.10.0
 
 ![Real highway video with radar, estimated ground velocities and two-second forecasts](assets/demo_preview.gif)
 
@@ -12,32 +12,34 @@ The GIF uses **review** on ordinary UA-DETRAC highway traffic. A red candidate i
 
 [Tiếng Việt](docs/vi.md) · [Benchmarks and failures](benchmarks/RESULTS.md) · [Guard](docs/guard.md) · [Rust API](docs/core.md) · [Security](SECURITY.md)
 
-## What changed in 0.9.0
+## What changed in 0.10.0
 
-Guarded now [zooms in on small vehicles](docs/visibility.md), reconnects short track gaps using motion and color, and checks whether a candidate pair is closing in a busy scene. Use `--legacy-pairs` to replay the 0.8 policy. The Rust API is unchanged.
+Guarded now [ranks up to eight candidate vehicle pairs](docs/encounter.md) against local motion. It can report a location without assigning IDs when two candidates are too close to call. It also adjusts the threshold using background motion and the estimated viewpoint. Use `opensight guard --source cctv.mp4 --v09` to compare with 0.9. The Rust API is unchanged.
 
-**More small vehicles found, fewer crashes localized on the final test.** On 600 annotated frames, the small-vehicle match count rose from 990 to 1149. Overall box precision fell from 3691/6183 to 3875/7233. Three earlier crash hits were lost and one was gained.
+**Seven more crashes localized, no gain in correct vehicle pairs.** Both versions ran on the same 163 new video files. Some locations were correct even when the warning named the wrong vehicles or contained no IDs.
 
-| Real video tests | 0.8 guarded | 0.9 guarded |
+| Final test | 0.9 guarded | 0.10 guarded |
 |---|---:|---:|
-| Vehicles under 32 pixels tall matched | 990/2168 | 1149/2168 |
-| Matched where boxes overlap by ≥20% | 159/505 | 163/505 |
-| Correct location in the final 1.5 s | 11/48 | 9/48 |
-| Rear-end crashes localized | 1/16 | 1/16 |
-| Correct visual pair and location on marked rear-end clips | 0/10 | 0/10 |
+| Correct location in the final 1.5 seconds | 28/64 | 35/64 |
+| Correct location at least 0.5 seconds ahead in that window | 19/64 | 23/64 |
+| Top pair and location correct on marked clips | 4/18 | 4/18 |
+| Normal videos with a collision alert | 3/99 | 3/99 |
+| Elevated views | 0/22 | 3/22 |
+| Street and other views | 3/71 | 0/71 |
+| Low light | 0/6 | 0/6 |
 
-On 63 normal clips, guarded flagged **3/63** overall, including **3/44** street views, 0/16 elevated views and 0/3 low-light views. Review localized 32/48 crashes and flagged all 63 normal files. The single-frame participant marks are approximate and unreviewed. [All three trials, missed cases and limitations](benchmarks/RESULTS.md).
+The new test contained 56 T-bones and eight sideswipes. Only seven of the 18 marked clips had two compatible tracked boxes at the reference frame. The single-frame marks are approximate and unreviewed. **Review** localized 50/64 but flagged all 99 normal videos. [Pair audit, rear-end regression test and all failures](benchmarks/RESULTS.md).
 
-Apple M5 Pro ran the 48 crash clips at **67.30430818744526 FPS** pooled for decode and guarded reports. Only 31/48 exceeded 60 FPS. A separate 720p clip with overlays and H.264 export reached **74.51393267819968 FPS** median over three runs. [Per-clip timings](benchmarks/real/v09/crash-speed.csv).
+Apple M5 Pro processed the 64 crash clips at **72.8981176909681 FPS** pooled for decoding and guarded reports. 51/64 exceeded 60 FPS. A separate 720p input with radar rendering and H.264 export reached **80.59155494679759 FPS** median over three runs. [Per-file timings](benchmarks/real/v10/final/crash-speed.csv).
 
-**Research only.** Guarded recall was 18.75%. The per-view false alarm target was missed. Do not use these warnings to make driving decisions.
+**Research only.** Guarded recall reached 54.6875%. Elevated-view false alarms exceeded 5%. Do not use this system to make driving decisions.
 
 ## Run the radar
 
 Use a fresh Python 3.12 or 3.13 virtual environment with stable Rust and a native linker. One-time preparation downloads and verifies the upstream checkpoints, then exports two CPU graphs.
 
 ```sh
-git clone --branch v0.9.0 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.10.0 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m venv .venv
 source .venv/bin/activate
@@ -160,6 +162,7 @@ python -m benchmarks.real.context_report
 python -m benchmarks.real.rear_report
 python -m benchmarks.real.pair_report
 python -m benchmarks.real.visibility_report
+python -m benchmarks.real.encounter_report
 cargo clippy --locked --all-targets -- -D warnings
 python benchmarks/motion.py
 python benchmarks/stress.py

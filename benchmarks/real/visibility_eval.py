@@ -20,7 +20,18 @@ def run(args):
     cv2.setNumThreads(1)
     selection(args.crash)
     labels = {Path(r["path"]).name: r for r in rows(args.crash / "metadata-real.csv")}
-    root = ROOT / "check" if args.check else ROOT / "final" if args.final else ROOT
+    root = (
+        ROOT.parent / "v10/final"
+        if args.release_test
+        else ROOT.parent / "v10"
+        if args.v10_test
+        else ROOT / "check"
+        if args.check
+        else ROOT / "final"
+        if args.final
+        else ROOT
+    )
+    cohort10 = args.v10_test or args.release_test
     anchors = {a["clip"]: a for a in rows(root / "anchors.csv")}
     detector = WorldDetector(threads=2)
     depth = MetricDepth()
@@ -44,8 +55,10 @@ def run(args):
                     anchor,
                     visibility=True,
                     legacy_pairs=args.legacy_pairs,
-                    final=args.final or args.check or args.retest,
-                    protect_pairs=args.check or args.retest,
+                    final=args.final or args.check or args.retest or cohort10,
+                    joint=(cohort10 and not args.v09) or (args.check and args.retest),
+                    view_aware=args.release_test or args.retest and (args.v10_test or args.check),
+                    protect_pairs=args.check or args.retest or cohort10,
                 )
                 result = {"clip": path.stem, **result}
                 if not i:
@@ -73,6 +86,16 @@ if __name__ == "__main__":
     p.add_argument(
         "--retest",
         action="store_true",
-        help="Apply release decisions to an earlier trial for regression analysis",
+        help="Apply released settings to earlier trials. With --check replay 0.10 on 0.9 files",
     )
-    run(p.parse_args())
+    trial.add_argument("--v10-test", action="store_true", help="Score the frozen 0.10 cohort")
+    trial.add_argument(
+        "--release-test", action="store_true", help="Evaluate the 0.10 release cohort"
+    )
+    p.add_argument("--v09", action="store_true", help="Score the 0.9 baseline on the 0.10 cohort")
+    args = p.parse_args()
+    if (args.v09 and not (args.v10_test or args.release_test)) or (
+        (args.v10_test or args.release_test) and args.legacy_pairs
+    ):
+        p.error("Use --v10-test or --release-test alone or with --v09")
+    run(args)

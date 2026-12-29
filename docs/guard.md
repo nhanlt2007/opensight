@@ -19,7 +19,7 @@ opensight guard --source cctv.mp4 --policy balanced --jsonl balanced.jsonl
 opensight guard --source cctv.mp4 --policy review --jsonl review.jsonl
 ```
 
-The default **guarded** policy adds [small-vehicle detection, short-gap recovery and local motion checks](visibility.md). Use `--legacy-pairs` for the [0.8 pair scorer](participants.md) or `--no-participants` to disable both additions. A local score and scene activity check can suppress earlier decisions. The new scorer can also issue an anonymous `localized_motion` alert. Rejected low-light candidates in `visibility_rejections` are diagnostic only.
+The default **guarded** policy [ranks pairs against local motion](encounter.md) and adjusts the threshold using image appearance and background motion. For comparisons, use `--v09` for [0.9](visibility.md) or `--legacy-pairs` for [0.8](participants.md). Both require fixed-camera guarded with participants and social cues enabled. Use `--no-participants` to disable the participant pipeline. The new policy can issue an anonymous `localized_motion` alert. Rejected candidates in `visibility_rejections` are diagnostic only.
 
 ### Earlier decision rules
 
