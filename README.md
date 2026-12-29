@@ -1,4 +1,4 @@
-# OpenSight · v0.13.0
+# OpenSight · v0.14.0
 
 ![Real highway video with radar, estimated ground velocities and two-second forecasts](assets/demo_preview.gif)
 
@@ -12,22 +12,22 @@ The GIF uses **review** on ordinary UA-DETRAC highway traffic. A red candidate i
 
 [Tiếng Việt](docs/vi.md) · [Benchmarks and failures](benchmarks/RESULTS.md) · [Guard](docs/guard.md) · [Rust API](docs/core.md) · [Security](SECURITY.md)
 
-## What changed in 0.13.0
+## What changed in 0.14.0
 
-The [fixed-camera guard](docs/circulation.md) checks whether the same pair of vehicles keeps closing as it turns. In a recognized roundabout it requires two strong observations within 0.28 seconds. Use `--roundabout` for a known junction or `--v12` to replay the earlier policy.
+The new [recovery option](docs/recovery.md) uses motion before braking or turning to find conflicts that the default guard misses. It can follow one briefly hidden vehicle and declines to name a pair when two candidates compete for the same vehicle.
 
-**Fewer false alarms came with more missed events.** The normal roundabout footage informed the changes. On a separate set of 32 incident clips, only 3 had an alarm in the 1.5 seconds before the annotated start, down from 15.
+**Recovery also increased alarms before the event window, so it stays off by default.** The 51 new roundabout files include collisions and near misses. Camera sites may repeat.
 
-| Real-video replay | 0.12 | 0.13 |
+| Same video, two policies | Default guarded | Guarded with `--recovery` |
 |---|---:|---:|
-| Normal roundabout recordings with any collision alert, reused | 44/66 | 1/66 |
-| Separate roundabout recordings with an alarm around the event | 21/32 | 6/32 |
-| Side impacts localized in the last 1.5 seconds | 23/32 | 23/32 |
-| Top pair and location correct on marked side impacts | 11/24 | 11/24 |
-| Supplementary rear impacts localized | 4/9 | 4/9 |
-| Top pair and location correct on marked rear impacts | 3/7 | 3/7 |
+| Warning during the 1.5 s before annotated start | 2/51 | 10/51 |
+| Warning from 1.5 s before start through event end | 6/51 | 27/51 |
+| Top pair correct near a marked frame, retrospective | 1/19 | 8/19 |
+| Normal roundabout recordings flagged, training data | 1/66 | 2/66 |
+| Other new roundabout openings flagged, first 3 seconds | 1/34 | 5/34 |
+| Rear impact pair and point correct, prior marked cases | 3/7 | 3/7 |
 
-On Apple M5 Pro, decoding through the guarded report ran at **65.77577396214365 FPS** pooled over 3,593 side-impact frames and **90.26162382318186 FPS** on seven roundabout recordings. These averages exclude rendering. [Timing, misses and evaluation limits](benchmarks/RESULTS.md).
+Recovery averaged **74.85393206003542 FPS** on Apple M5 Pro across 11,558 frames from decode through guard output. Only 23/51 clips exceeded 60 FPS. Rendering is separate. [Full timing, identity checks and failure cases](benchmarks/RESULTS.md).
 
 **Research only.** The system misses collisions and may assign the wrong vehicles. Do not use it to make driving decisions.
 
@@ -36,7 +36,7 @@ On Apple M5 Pro, decoding through the guarded report ran at **65.77577396214365 
 Use a fresh Python 3.12 or 3.13 virtual environment with stable Rust and a native linker. One-time preparation downloads and verifies the upstream checkpoints, then exports two CPU graphs.
 
 ```sh
-git clone --branch v0.13.0 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.14.0 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m venv .venv
 source .venv/bin/activate
@@ -54,6 +54,7 @@ On Windows PowerShell activate with `.venv\Scripts\Activate.ps1`. No input file 
 
 ```sh
 opensight guard --source traffic.mp4 --jsonl runs/traffic.jsonl --record runs/hud.mp4
+opensight guard --source traffic.mp4 --recovery --jsonl runs/recovery.jsonl
 opensight guard --source traffic.mp4 --context --jsonl runs/experimental.jsonl
 opensight guard --source dashcam.mp4 --dashcam --show --bell
 opensight guard --source 0 --show
@@ -163,6 +164,7 @@ python -m benchmarks.real.encounter_report
 python -m benchmarks.real.occlusion_report
 python -m benchmarks.real.attribution_report
 python -m benchmarks.real.junction_report
+python -m benchmarks.real.recovery_report
 cargo clippy --locked --all-targets -- -D warnings
 python benchmarks/motion.py
 python benchmarks/stress.py

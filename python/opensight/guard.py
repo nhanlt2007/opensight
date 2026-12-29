@@ -141,6 +141,11 @@ def main(argv=None):
         action="store_true",
         help="Run depth alongside keyframe detection on multicore CPUs",
     )
+    g.add_argument(
+        "--recovery",
+        action="store_true",
+        help="Experimental fixed-camera event recovery (more false alarms)",
+    )
     g.add_argument("--v12", action="store_true", help="Replay the 0.12 guarded policy")
     g.add_argument(
         "--roundabout",
@@ -167,8 +172,9 @@ def main(argv=None):
         a.dashcam or a.no_participants or not social.enabled or a.context or a.policy != "guarded"
     ):
         p.error("--require-pair requires fixed-camera guarded with social and participants enabled")
-    if (a.v12 or a.roundabout) and (
-        (a.v12 and a.roundabout)
+    if (a.recovery or a.v12 or a.roundabout) and (
+        (a.recovery and a.v12)
+        or (a.v12 and a.roundabout)
         or a.v11
         or a.v10
         or a.v09
@@ -180,7 +186,7 @@ def main(argv=None):
         or a.policy != "guarded"
     ):
         p.error(
-            "Select --v12 or --roundabout with fixed-camera guarded and no other compatibility flags"
+            "Select --v12 or --roundabout or --recovery with fixed-camera guarded and no other compatibility flags"
         )
     if a.v11 and (
         a.v10
@@ -259,6 +265,7 @@ def main(argv=None):
             bridge=not a.v10,
             attribution=not a.v11,
             circulation=not a.v12,
+            recovery=a.recovery,
             roundabout=a.roundabout,
             parallel_depth=a.parallel_depth,
         )

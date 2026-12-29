@@ -54,6 +54,7 @@ def run(args):
                 bridge=True,
                 attribution=True,
                 circulation=not args.v12,
+                recovery=args.v14,
                 control_duration=3,
                 observe=trace,
             )
@@ -76,7 +77,9 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     for key in ["metadata", "media", "output"]:
         p.add_argument(key, type=Path)
-    p.add_argument("--v12", action="store_true")
+    versions = p.add_mutually_exclusive_group()
+    versions.add_argument("--v12", action="store_true")
+    versions.add_argument("--v14", action="store_true")
     p.add_argument("--index", type=int, default=0)
     p.add_argument("--count", type=int, default=1)
     args = p.parse_args()

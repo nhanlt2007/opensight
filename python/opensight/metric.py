@@ -53,6 +53,7 @@ class MetricSession:
         attribution=True,
         circulation=True,
         roundabout=False,
+        recovery=False,
     ):
         if not 1 <= fps <= 120:
             raise ValueError("Require FPS in [1,120]")
@@ -114,8 +115,13 @@ class MetricSession:
             from .circulation import Circulation
 
             self.circulation = Circulation(roundabout)
-        elif roundabout:
+        elif roundabout or recovery:
             raise ValueError("Roundabout mode requires the current fixed-camera guard")
+        self.recovery = None
+        if self.circulation and recovery:
+            from .recovery import Recovery
+
+            self.recovery = Recovery()
         self.bank = (
             error_bank(fps, with_speed=True)
             if calibrated and tuple(self.flow.detector.labels.values()) == WORLD_LABELS
@@ -309,6 +315,14 @@ class MetricSession:
                         alerts = self.circulation.step(
                             image, ts, details, alerts, reset=not self.conflict.zoom.history
                         )
+                        if self.recovery:
+                            alerts = self.recovery.step(
+                                ts,
+                                details,
+                                alerts,
+                                self.social.motion_threshold,
+                                reset=not self.conflict.zoom.history,
+                            )
             elif event:
                 alerts.insert(0, event)
         return (

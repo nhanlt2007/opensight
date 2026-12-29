@@ -25,6 +25,7 @@ def evaluate(item, path, detector, depth, mode):
         cap.get(5),
         detector,
         depth,
+        recovery=False,
         **({"circulation": False} if mode == "v12" else {"roundabout": mode == "roundabout"}),
     )
     times = []

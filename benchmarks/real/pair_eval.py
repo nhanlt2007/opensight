@@ -33,6 +33,7 @@ def replay(
     bridge=False,
     attribution=False,
     circulation=False,
+    recovery=False,
     control_duration=6,
     observe=None,
 ):
@@ -55,6 +56,7 @@ def replay(
             bridge=bridge,
             attribution=attribution,
             circulation=circulation,
+            recovery=recovery,
         )
         if visibility and not legacy_pairs
         else MetricSession(fps, detector, depth, legacy_pairs=True)

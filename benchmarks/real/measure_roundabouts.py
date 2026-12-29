@@ -45,7 +45,7 @@ def measure(source):
         if hashlib.sha256(path.read_bytes()).hexdigest() != row["sha256"]:
             raise ValueError(path)
         cap = cv2.VideoCapture(str(path))
-        session = MetricSession(cap.get(5), detector, depth)
+        session = MetricSession(cap.get(5), detector, depth, recovery=False)
         events = 0
         times = []
         try:
