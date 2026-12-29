@@ -141,6 +141,7 @@ def main(argv=None):
         action="store_true",
         help="Run depth alongside keyframe detection on multicore CPUs",
     )
+    g.add_argument("--v11", action="store_true", help="Replay the 0.11 guarded policy")
     g.add_argument("--v10", action="store_true", help="Replay the 0.10 guarded policy")
     g.add_argument("--v09", action="store_true", help="Replay the 0.9 guarded policy")
     g.add_argument("--fps", type=float, help="Override nominal frame rate")
@@ -160,6 +161,17 @@ def main(argv=None):
         a.dashcam or a.no_participants or not social.enabled or a.context or a.policy != "guarded"
     ):
         p.error("--require-pair requires fixed-camera guarded with social and participants enabled")
+    if a.v11 and (
+        a.v10
+        or a.v09
+        or a.legacy_pairs
+        or a.no_participants
+        or a.dashcam
+        or a.context
+        or not social.enabled
+        or a.policy != "guarded"
+    ):
+        p.error("--v11 requires fixed-camera guarded without other compatibility flags")
     if a.v10 and (
         a.v09
         or a.legacy_pairs
@@ -224,6 +236,7 @@ def main(argv=None):
             legacy_pairs=a.legacy_pairs,
             joint=not a.v09,
             bridge=not a.v10,
+            attribution=not a.v11,
             parallel_depth=a.parallel_depth,
         )
         notifier = Notifications(url, a.bell)

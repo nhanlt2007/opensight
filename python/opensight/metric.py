@@ -50,6 +50,7 @@ class MetricSession:
         view_aware=True,
         bridge=True,
         parallel_depth=False,
+        attribution=True,
     ):
         if not 1 <= fps <= 120:
             raise ValueError("Require FPS in [1,120]")
@@ -99,6 +100,13 @@ class MetricSession:
             else None
         )
         self.bev = AutoBEV(depth, interval=max(5, round(fps / 5) * 5), moving=moving)
+        self.attribution = None
+        if attribution and self.bridge and self.participants:
+            from .attribution import Attribution
+
+            self.attribution = Attribution()
+            self.bev.interval = max(10, round(2 * fps / 5) * 5)
+            self.bev.retry_interval = max(5, round(fps / 10) * 5)
         self.bank = (
             error_bank(fps, with_speed=True)
             if calibrated and tuple(self.flow.detector.labels.values()) == WORLD_LABELS
@@ -262,7 +270,17 @@ class MetricSession:
                             )
                             details["view_adjustment"] = threshold - self.social.motion_threshold
                             details["occlusion_aware"] = True
-                        alerts = resolve(alerts, details, measurements, threshold)
+                        if self.attribution:
+                            alerts = self.attribution.step(
+                                ts,
+                                details,
+                                measurements,
+                                motion,
+                                threshold,
+                                reset=not self.conflict.zoom.history,
+                            ) + [a for a in alerts if a["kind"] != COLLISION]
+                        else:
+                            alerts = resolve(alerts, details, measurements, threshold)
                     else:
                         level, measurements = self.local.measure(ts, motion, self.conflict)
                         alerts = combine(

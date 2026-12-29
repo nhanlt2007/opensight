@@ -181,6 +181,7 @@ class AutoBEV:
     def __init__(self, depth=None, interval=25, hfov=70.0, moving=False):
         self.depth = depth or MetricDepth()
         self.interval = interval
+        self.retry_interval = 5
         self.hfov = hfov
         self.moving = moving
         self.plane = None
@@ -191,7 +192,9 @@ class AutoBEV:
     def needs_depth(self, bgr):
         size = (bgr.shape[1], bgr.shape[0])
         missing = self.plane is None or self.size != size
-        return self.index % self.interval == 0 or (missing and self.index % 5 == 0)
+        return self.index % self.interval == 0 or (
+            missing and self.index % self.retry_interval == 0
+        )
 
     def step(self, bgr, boxes, *, prediction=None):
         size = (bgr.shape[1], bgr.shape[0])

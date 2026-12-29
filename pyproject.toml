@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "opensight"
-version = "0.11.0"
+version = "0.12.0"
 description = "Self-supervised open-world vision and conformal trajectory prediction with Rust"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -31,7 +31,7 @@ python-source = "python"
 module-name = "opensight._core"
 features = ["pyo3/extension-module"]
 profile = "release"
-include = ["python/opensight/viewpoint.json", "python/opensight/encounter.json", "python/opensight/approach.json", "python/opensight/pair.json", "python/opensight/conflict.onnx", "python/opensight/context.onnx", "python/opensight/braking.onnx", "python/opensight/road.onnx"]
+include = ["python/opensight/attribution.json", "python/opensight/viewpoint.json", "python/opensight/encounter.json", "python/opensight/approach.json", "python/opensight/pair.json", "python/opensight/conflict.onnx", "python/opensight/context.onnx", "python/opensight/braking.onnx", "python/opensight/road.onnx"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

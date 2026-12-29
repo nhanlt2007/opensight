@@ -20,6 +20,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("root", type=Path)
 parser.add_argument("ledger", type=Path)
 parser.add_argument("--parallel-depth", action="store_true")
+parser.add_argument("--v11", action="store_true", help="Replay the 0.11 policy and depth cadence")
 args = parser.parse_args()
 root = args.root
 with args.ledger.open() as f:
@@ -47,7 +48,9 @@ for row in plan:
     cap = cv2.VideoCapture(str(root / (row["clip"] + ".mp4")))
     count = int(row["frames"])
     ticks = []
-    session = MetricSession(cap.get(5), detector, depth, parallel_depth=args.parallel_depth)
+    session = MetricSession(
+        cap.get(5), detector, depth, parallel_depth=args.parallel_depth, attribution=not args.v11
+    )
     events = 0
     try:
         begin = time.perf_counter_ns()

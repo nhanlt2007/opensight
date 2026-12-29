@@ -1,133 +1,100 @@
-# OpenSight 0.11.0 · When one vehicle disappears
+# OpenSight 0.12.0 · Pair attribution under partial occlusion
 
-[0.10 results](RESULTS-0.10.0.md) · [Recovery rules](../docs/occlusion.md) · [Per-file and per-frame results](real/v11)
+[Previous release](RESULTS-0.11.0.md) · [Decision rules and training](../docs/attribution.md) · [Per-file results](real/v12) · [Separate check](real/v12/check)
 
-**Guarded localized 47 of 77 new crashes (61.04%). Correct top pair and location stayed at 8 of 18 marked crashes.** The 99 previously examined normal files produced zero alerts, but the new pre-impact controls produced 31/96. The test does not establish a false alarm rate below 5% across camera views.
+**Mixed crash localization reached exactly 60%. Rear-end localization stayed at 3/14.** A separate check reached 27/32 on T-bones. The guard failed the all-view false alarm target, with alerts on 44/66 normal roundabout recordings. This research release is unsuitable for driving decisions.
 
-## Which cars were involved?
+## Which results were independent?
 
-We evaluated 125 consecutive frames per scene at 960×540 and 25 Hz from [UA-DETRAC](https://huggingface.co/datasets/abhineet123/ua_detrac/tree/72045f434a646e6dc9b04e251a4108705cdfa5bf). Of the 24 sequences, IDs 12 and 34 already had imagery in the local cache from earlier experiments. The primary table excludes them. The remaining 22 sequences had new frame replays. The project had previously downloaded annotation files, and different sequences can share camera backgrounds.
+We selected 189 real [ACCIDENT](https://www.kaggle.com/datasets/picekl/accident) source files absent from earlier manifests and local video caches. We used distinct SHA-256 hashes and distinct first 11 filename characters across the two new sets. These checks cannot establish unique physical sites or exclude re-encoded events. No test footage entered the [628-file training set](real/v12/development.csv).
 
-| 2,750 frames from 22 sequences | [0.10](real/v11/ua-v10.csv) | [0.11](real/v11/ua-v11.csv) |
-|---|---:|---:|
-| Both overlapping vehicles matched in the same frame | 734/2085 | 808/2085 |
-| Both also retained their respective IDs from the previous frame | 685/2085 | 758/2085 |
-| Vehicle instances matched | 15230/18841 | 15577/18841 |
-| Matches / predictions | 15230/24651 | 15577/27539 |
-| ID switches / associations within 12 frames | 15/14912 | 21/15259 |
-| Sequences with any collision alert | 0/22 | 0/22 |
+1. **Mixed replay** used 85 crashes and 48 pre-incident excerpts. The first frozen trial localized 52/85, scored 10/31 correct top pairs and flagged 21/48 controls. We inspected these failures, prevented the secondary scorer from replacing corroborated contacts and tightened local support. We disclose [the initial trial](real/v12/trial.csv) and treat the final mixed replay as development evidence. The 64 T-bones and four of the rear-end cases use the dataset test split. The other 17 crashes use previously unused files from its train split.
+2. **Separate check** used another 32 test-split T-bones and 24 pre-incident excerpts, with the revised policy frozen before scoring. None of the remaining eligible new test sources provided another rear-end case. These results measure transfer to new files of a single crash type. They do not establish rear-end generalization.
 
-The denominator counts one unordered pair per frame when the intersection covers at least 20% of the smaller reference box. Hungarian matching assigns detections one-to-one at IoU ≥0.5 using the project's existing cost. A stable pair needs both IDs matched to the same respective ground-truth objects one frame earlier. The setting measures overlap, a proxy for occlusion. A pair can contribute in many frames. There are no collision labels here.
+All native pre-impact frames were decoded at presentation timestamps. Two detector threads and one OpenCV thread were used for scoring. The impact image was excluded. Guarded is the fixed-camera pipeline with social evidence and participants. Review in these ledgers applies the permissive fusion rule to the same motion peaks and contacts. No cooldown is applied. A hit requires a predicted point inside the labeled rectangle at a lead greater than zero and at most 1.5 seconds. Lead equals impact timestamp minus prediction timestamp. We retain the longest qualifying lead. Anonymous motion can count as a location hit.
 
-The 0.11 tracker recovered more pairs but introduced more unmatched predictions and ID switches. Only 320 of 1,428 flow-bridged boxes in the new sequences were matched. The full 24-sequence comparison gave 804 → 915 simultaneous matches and 750 → 858 stable matches in 2,392 overlapping pair-frames. None of the 24 five-second excerpts raised a collision warning.
-
-## Independent crash files
-
-The [locked manifest](real/v11/manifest.csv) uses [ACCIDENT](https://www.kaggle.com/datasets/picekl/accident) real test videos. It has no shared file hashes or 11-character source prefixes with the earlier release manifests. Source prefixes are a heuristic. Physical site and event independence are unverified. The algorithm was fixed before scoring 0.11 on these recordings. No model weights were refitted. The comparison used native frames, two detector threads, one OpenCV thread and identical inputs for both versions.
-
-| Location in the last 1.5 seconds | [0.10 guarded](real/v11/v10.csv) | [0.11 guarded](real/v11/v11.csv) | Review |
+| Location metric | 0.11 guarded | 0.12 guarded | Review on 0.12 inputs |
 |---|---:|---:|---:|
-| All crashes | 45/77 | 47/77 | 65/77 |
-| T-bone | 43/64 | 45/64 | 61/64 |
-| Sideswipe | 0/8 | 0/8 | 1/8 |
-| Rear-end | 1/3 | 1/3 | 1/3 |
+| Mixed, 6,505 frames | 50/85 | 51/85 | 67/85 |
+| T-bone | 45/64 | 46/64 | 57/64 |
+| Rear-end | 3/14 | 3/14 | 5/14 |
+| Sideswipe | 1/5 | 1/5 | 3/5 |
 | Head-on | 1/2 | 1/2 | 2/2 |
+| Separate T-bone check, 2,538 frames | 26/32 | 27/32 | 28/32 |
 
-Lead is the impact-frame presentation timestamp minus warning timestamp. A hit needs a point within the labeled rectangle and lead in (0, 1.5] seconds. We take the largest qualifying lead for each file. The impact frame never enters inference. An anonymous point or even a mistaken pair can score a location hit. Guarded uses the fixed-camera decision pipeline. Review replays the more permissive motion rule on the same peaks and contacts.
+In the mixed cohort two hits were gained and one lost. Hits with at least 0.5 seconds of lead declined from 32 to 31. Among 34 misses, ten had no pair proposal, six only had proposals outside the labeled region and 18 had an unconfirmed proposal inside it. Both policies missed all eight rear-end cases with under 1.5 seconds of context. Of eleven rear-end misses, three had no proposal, three only had proposals outside the region and five had unconfirmed in-region proposals. The separate check gained one hit and retained 17/32 hits at least 0.5 seconds before impact. Its 84.375% location recall has an exact 95% binomial interval of 67.21–94.72% assuming independent files.
 
-The 5,686 pre-impact frames ranged from 240 to 1,352 pixels high. The sample uses a seed of 1111 and type quotas. Thirteen scarce non-T-bone examples have only 1 to 1.5 seconds before impact. The 64 T-bones have at least 1.5 seconds. This mix strongly affects aggregate recall. Four locations were gained and two lost. Only **27/77** had a hit at least 0.5 seconds ahead, down from 28/77. Of 30 misses, 16 lacked a proposed pair in the window, seven had proposals only outside the impact region and seven had an unconfirmed localized proposal.
+## Did the warning identify the right vehicles?
 
-### Attribution audit
+A single AI reviewer visually marked two approximate centers on 31 of the first 48 mixed cases and 21 of 32 check cases before replay. The rest were ambiguous and remain in the location denominators. The reference frame is nearest 0.4 s before impact, shortened to 48% of the available lead on very short clips. A second mark near −0.9 s is available in 14 and 10 cases respectively. There was no independent human validation.
 
-A single AI annotator inspected crops around the labeled impact area near −0.9 s, −0.4 s and impact for the first 32 cases. The [marks](real/v11/anchors.csv) were recorded before inference. The nearest frame to −0.4 s has two approximate centers in 18 cases. The other 14 cases were too ambiguous and remain in overall recall. Eight cases also have marks at the first sampled frame at or after −0.9 s. There was no independent human review.
+The highest-evidence visual warning in the window must land in the impact rectangle. Each marked center must fall within the inscribed ellipse of a different box for those two IDs at the reference frame. The two-frame check uses the same unordered ID set and cannot detect a swap within it. The scores are approximate and conditional on markability.
 
-| Marked subset | 0.10 | 0.11 |
+| Outcome | 0.11 | 0.12 |
 |---|---:|---:|
-| Two compatible image tracks at the reference frame | 12/18 | 13/18 |
-| At least one visual pair warning in the window | 12/18 | 11/18 |
-| Highest-scoring visual warning matched both IDs and the location | 8/18 | 8/18 |
-| Same top pair also matched at the earlier frame | 2/8 | 2/8 |
+| Mixed, two compatible tracks at reference time | 18/31 | 18/31 |
+| Mixed, top pair and location correct | 11/31 | 12/31 |
+| Mixed, correct at both marked times | 6/14 | 6/14 |
+| Rear-end, top pair and location correct | 2/11 | 2/11 |
+| Separate check, top pair and location correct | 13/21 | 13/21 |
+| Separate check, correct at both marked times | 6/10 | 6/10 |
 
-The two centers must each be inside the ellipse inscribed in a different box. Assignment is unordered on each frame. The two-frame check tests membership of the same ID set and cannot detect a swap within the pair. All eight top pair successes were unchanged. No top alarm in the marked sample relied on a bridged ID. The data support better simultaneous tracking in overlap, without a demonstrated improvement in crash-pair identification.
+Only one correct top warning used a bridged ID in each set for each version. No gain under occlusion was established. The tracker itself was unchanged. Replaying 3,000 frames at 960×540 from the same 24 UA-DETRAC sequences as 0.11 matched both vehicles in 915/2,392 overlapping pair-frames, retained both IDs in 858 and recorded 24 ID switches over 17,941 links in both runs. Overlap covers at least 20% of the smaller box and is a proxy for occlusion. One new collision alarm appeared in MVI_41063 at frame 124. These sequences lack crash labels.
 
-## Alarm burden
+## False alarms and controls
 
-Count a file once for any raw imminent-collision alert before notification cooldown. Do not count wrong-way, cut-in or obstacle alerts. The cohorts below answer different questions and must be kept separate.
+A file counts once if it has any raw imminent-collision alarm. Other alarm kinds are excluded. The normal sets below are previously used regression data. There is no new independently labeled all-angle normal set. Additional footage from the UA-DETRAC and Roundabout-TAU archives was unavailable due to CDN timeouts.
 
-| Previously used [HWID12 normal videos](real/v11/regression.csv), full duration | 0.10 | 0.11 |
+| Full normal recordings | 0.12 files with alerts |
+|---|---:|
+| HWID12 elevated | 0/22 |
+| HWID12 street and other | 0/71 |
+| HWID12 low light | 0/6 |
+| HWID12 overall, 25,622 frames | 0/99 |
+| [Roundabout-TAU](https://huggingface.co/datasets/yl4300/Roundabout-TAU) category A, 26,219 frames | 44/66 |
+
+Even keeping only visual pair alerts flagged 27/66 roundabout clips. Different clip durations, traffic and camera distributions make a pooled rate misleading. The following controls are separate files that later show a single-vehicle crash. We use the first four seconds for the mixed replay and three seconds for the check, ending at least two seconds before impact. Existing hazards may be present. The view groups use visual inspection of the first frame. Dim is a lighting group, and roadside includes remaining views.
+
+| Pre-incident controls | 0.11 | 0.12 |
 |---|---:|---:|
-| Elevated | 3/22 | 0/22 |
-| Street and other | 0/71 | 0/71 |
-| Low light | 0/6 | 0/6 |
-| All | 3/99 | 0/99 |
+| Mixed elevated | 10/25 | 10/25 |
+| Mixed roadside | 3/8 | 2/8 |
+| Mixed dim | 5/15 | 3/15 |
+| Mixed overall | 18/48 | 15/48 |
+| Check elevated | 3/9 | 4/9 |
+| Check roadside | 2/6 | 2/6 |
+| Check dim | 1/9 | 1/9 |
+| Check overall | 6/24 | 7/24 |
 
-This is a regression test. Some of these files were examined during development. HWID12 had no remaining unused normal files in the previously sampled list. There is no new independently labeled estimate of the full-video normal false alarm rate.
+## End-to-end CPU throughput
 
-| New ACCIDENT four-second controls | 0.10 | 0.11 | 0.11 with `--require-pair` |
-|---|---:|---:|---:|
-| Elevated | 15/45 | 15/45 | 6/45 |
-| Roadside and remaining views | 2/14 | 3/14 | 1/14 |
-| Dim | 7/37 | 13/37 | 0/37 |
-| All | 24/96 | 31/96 | 7/96 |
+Apple M5 Pro, macOS 27.3.1, Python 3.13.14, Rust 1.101.0 release, OpenCV 5.1.0 and ONNX Runtime CPU 1.32.0. Four detector threads, one OpenCV thread. Widths ranged from 314 to 2,400 pixels, heights from 192 to 1,352. Each serial replay includes decoding through the guarded report. Setup, drawing, JSONL and disk output are excluded. The benchmark requires the exact per-file alert counts from the corresponding scoring run.
 
-These are the first four seconds from 96 other source files with a labeled single-vehicle impact at least six seconds into the video. They contain 6,189 frames (240–2160 pixels high). They can already contain hazardous maneuvers. The grouping is visual from the first frame. Dim is a lighting group and can include different camera angles. The increase of seven flagged controls is concentrated in anonymous alarms. Review raised alerts in 92/96 controls. Restricting 0.11 to visual pair alarms reduces location hits to 28/77. The optional CLI filter was added after the evaluation using the existing pair-only ledger and verified separately on two recordings.
-
-## CPU measurements
-
-Apple M5 Pro, macOS 27.3.1, Python 3.13.14, Rust 1.101.0 release, OpenCV 5.1.0, ONNX Runtime 1.32 CPU. Four detector threads for timing. [Rendered MP4 throughput](real/v11/speed.csv) includes decoding, guarded reports, radar and H.264 export at 1440×720 through encoder flush. Rendering can overlap the next inference. Excludes initialization, JSONL and GIF conversion.
-
-| Input | Median FPS of three | p95 ms in median run | Frames over 1/60 s |
-|---|---:|---:|---:|
-| UA-DETRAC 40191, 960×540 | 76.88579964155018 | 32.69684585320646 | 79/200 |
-| UA-DETRAC 40871, 960×540 | 80.58733662680346 | 30.63851459446596 | 78/200 |
-| HWID12 negative_samples_138, 1280×720 | 82.26727789251973 | 31.068843753018882 | 63/166 |
-
-The following passes measured decoding and guarded reports without rendering, session setup or file writes. Each file reproduced its collision event count. These are separate runs under varying system load. They do not isolate the effect of threading.
-
-| 77 crash files | Pooled FPS | Clips above 60 | Frames over 1/60 s | p95 ms |
+| Pass | Pooled FPS | Clips over 60 FPS | Frames exceeding 1/60 s | p95 ms |
 |---|---:|---:|---:|---:|
-| [Default](real/v11/crash-speed.csv) | 60.080653919027455 | 41/77 | 2102/5686 | 62.98996875 |
-| [Optional parallel depth](real/v11/parallel-speed.csv) | 56.88048633760959 | 34/77 | 2467/5686 | 61.396792 |
-| [Default repeat](real/v11/repeat-speed.csv) | 64.64087842592488 | 53/77 | 1734/5686 | 60.6598645 |
+| 0.11 mixed | 63.263768971268014 | 45/85 | 2146/6505 | 63.2478664 |
+| 0.12 mixed | 78.34264270361571 | 69/85 | 1744/6505 | 32.8971002 |
+| 0.12 mixed repeat | 91.24587421915204 | 80/85 | 1246/6505 | 25.7192836 |
+| 0.12 separate check | 83.34785419287842 | 28/32 | 545/2538 | 33.756751799999996 |
 
-Throughput and frame deadlines are different. In the first default pass, 2,102 frames exceeded 1/60 s. For a separate synthetic 128-object Rust/PyO3 benchmark (median of three runs of 600 updates), the legacy tracker measured 5299.166989496335 FPS before and 4653.498450109684 FPS after. The calibrated 50-step metric tracker measured 7846.512383483541 and 6947.014759500196 FPS respectively. Rust logic was unchanged. These figures exclude video and vision inference.
+The fixed-camera depth fit is refreshed less often, which can delay recovery after a view change. System load varied across runs. Pooled throughput is not a frame deadline guarantee. The unchanged Rust/PyO3 legacy tracker measured 4912.638347571865 before and 4966.590614092358 FPS after on 128 synthetic objects, median of three 600-update runs. This benchmark omits video processing.
 
 ## Reproduction
 
-The first command checks the shipped ledgers, pair geometry, cohort separation and timing arithmetic with the standard library. For fresh replays, follow the [quickstart](../README.md) including model preparation. Respect the datasets' terms and expect actual crash footage. Download the [UA-DETRAC training archive](https://huggingface.co/datasets/abhineet123/ua_detrac/tree/72045f434a646e6dc9b04e251a4108705cdfa5bf) and place the sequence folders listed in [overlap_eval.py](real/overlap_eval.py) under data/ua with annotations.csv and the first 125 ordered JPEGs. The last row of each scene contains the SHA-256 of its annotations followed by its ordered JPEG bytes.
+Run the [quickstart](../README.md). For real replays, obtain the named clips under their respective dataset terms. Place the pinned metadata-real.csv in data/metadata, the two ACCIDENT sets in data/mixed/unseen and data/check/unseen, and the two normal sets in their own directories. The roundabout directory also needs categories.json. Verify dataset hashes before making comparisons. Original videos are excluded from Git.
 
 ```sh
-python -m benchmarks.real.occlusion_report
-python -m benchmarks.real.accident_data data/accident
-python -m benchmarks.real.context_data data/new --v11
-mkdir -p runs
-python -m benchmarks.real.occlusion_eval data/accident data/new runs/v10.csv --v10
-python -m benchmarks.real.occlusion_eval data/accident data/new runs/v11.csv
-python -m benchmarks.real.overlap_eval data/ua runs/ua-v10.csv --v10
-python -m benchmarks.real.overlap_eval data/ua runs/ua-v11.csv
-python -m benchmarks.real.context_data data/old --v10-final
-python -m benchmarks.real.visibility_eval data/accident data/old runs/old elevated street lowlight --release-test --v11-regression
-python - <<'PY'
-import csv
-from pathlib import Path
-data = []
-for name in ("elevated", "street", "lowlight"):
-    with Path(f"runs/old/{name}.csv").open() as f:
-        data.extend(csv.DictReader(f))
-with Path("runs/regression.csv").open("w") as f:
-    w = csv.DictWriter(f, fieldnames=list(data[0]))
-    w.writeheader()
-    w.writerows(data)
-PY
-python -m benchmarks.real.occlusion_report runs --skip-timing
-python -m benchmarks.real.measure_crashes data/new/unseen runs/v11.csv > runs/crash-speed.csv
-python -m benchmarks.real.measure_crashes data/new/unseen runs/v11.csv --parallel-depth > runs/parallel-speed.csv
-python -m benchmarks.real.measure_crashes data/new/unseen runs/v11.csv > runs/repeat-speed.csv
-python -m benchmarks.social runs/core
-python -m benchmarks.real.context_data data/earlier --v09
-python examples/demo_video.py --backend metric --no-gif --output runs/highway.mp4
-python examples/demo_video.py --backend metric --dense --no-gif --output runs/dense.mp4
-python examples/demo_video.py --backend metric --input data/earlier/highway/negative_samples_138.mp4 --no-gif --output runs/720.mp4
+python -m benchmarks.real.attribution_report
+python -m benchmarks.real.attribution_eval data/metadata data/mixed runs/mixed-before.csv --v11
+python -m benchmarks.real.attribution_eval data/metadata data/mixed runs/mixed.csv
+python -m benchmarks.real.attribution_eval data/metadata data/check runs/check-before.csv --check --v11
+python -m benchmarks.real.attribution_eval data/metadata data/check runs/check.csv --check
+python -m benchmarks.real.highway_eval data/highway runs/highway.csv
+python -m benchmarks.real.roundabout_eval data/roundabout runs/roundabout.csv
+python -m benchmarks.real.overlap_eval data/ua runs/overlap.csv --v12
+python -m benchmarks.real.measure_crashes data/mixed/unseen runs/mixed-before.csv --v11
+python -m benchmarks.real.measure_crashes data/mixed/unseen runs/mixed.csv
+python -m benchmarks.real.measure_crashes data/check/unseen runs/check.csv
 ```
 
-Run the last three exports three times each for medians. Decoder and model versions can affect results. Accuracy replays were split across files for throughput. Each timing pass processed clips sequentially. The optional depth scheduling change was added after the default accuracy run. It does not change the decision rule. No new validation of metric depth, uncertainty coverage or driving safety was performed.
+The first command verifies the shipped ledgers offline. For UA-DETRAC layout and scene IDs see the [previous protocol](RESULTS-0.11.0.md). See the [training recipe](../docs/attribution.md) for the weak supervision, model export and old-file manifest.

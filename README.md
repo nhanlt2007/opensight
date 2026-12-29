@@ -1,4 +1,4 @@
-# OpenSight · v0.11.0
+# OpenSight · v0.12.0
 
 ![Real highway video with radar, estimated ground velocities and two-second forecasts](assets/demo_preview.gif)
 
@@ -12,25 +12,24 @@ The GIF uses **review** on ordinary UA-DETRAC highway traffic. A red candidate i
 
 [Tiếng Việt](docs/vi.md) · [Benchmarks and failures](benchmarks/RESULTS.md) · [Guard](docs/guard.md) · [Rust API](docs/core.md) · [Security](SECURITY.md)
 
-## What changed in 0.11.0
+## What changed in 0.12.0
 
-OpenSight now [tracks briefly hidden vehicles](docs/occlusion.md) using forward and backward optical flow. A tilde beside an image ID marks a recovered box. The tracker rejects pairs made entirely from recovered boxes. Use `--require-pair` to limit collision notifications to alerts with two image IDs, or `--v10` to compare with the previous policy.
+[Temporal pair verification](docs/attribution.md) checks whether the same two vehicles keep closing. It can carry their IDs across a short partial occlusion and rejects ambiguous alternatives. Use `--v11` to compare with the old guard. A tilde marks an image track recovered with optical flow.
 
-**Guarded localized 47 of 77 new crashes (61.04%).** Both participants were tracked more often in overlapping traffic. The number of verified crash pairs stayed the same.
+**The guard still produces frequent false alerts on roundabouts.** The mixed crash set informed a ranking correction. The separate check set contains only side-impact crashes. Do not extrapolate its recall to rear-end collisions.
 
-| Paired video tests | 0.10 | 0.11 |
+| Paired real-video replay | 0.11 | 0.12 |
 |---|---:|---:|
-| Both overlapping vehicles matched, 22 UA-DETRAC sequences | 734/2085 | 808/2085 |
-| Both retained their IDs from the previous frame | 685/2085 | 758/2085 |
-| Correct location in the final 1.5 seconds | 45/77 | 47/77 |
-| Correct location at least 0.5 seconds ahead in that window | 28/77 | 27/77 |
-| Correct top pair and location on marked crashes | 8/18 | 8/18 |
-| Previously tested normal videos with an alert | 3/99 | 0/99 |
-| New four-second pre-incident controls with an alert | 24/96 | 31/96 |
+| Mixed crashes localized in the final 1.5 s | 50/85 | 51/85 |
+| Highest-ranked pair and location correct on marked mixed cases | 11/31 | 12/31 |
+| Rear-end crashes localized | 3/14 | 3/14 |
+| Correct pair and location on marked rear-end crashes | 2/11 | 2/11 |
+| Separate T-bone check, correct location | 26/32 | 27/32 |
+| Separate T-bone check, correct pair and location | 13/21 | 13/21 |
 
-The new controls end at least two seconds before a later single-vehicle crash. They may contain hazards. The 99 normal files were used in development. **A false alarm rate below 5% across camera views remains unproven.** The pair-only option flagged 7/96 controls but localized only 28/77 crashes. The pair marks lack independent review. [Full protocols, ID switches and missed cases](benchmarks/RESULTS.md).
+Two previously used normal sets gave very different results. Guarded alerted on **0/99 HWID12** and **44/66 Roundabout-TAU** recordings. These file-level rates include all raw collision alerts. A target below 5% across camera angles was missed.
 
-Apple M5 Pro processed 5,686 pre-impact frames at **60.080653919027455 FPS** in the first default run and **64.64087842592488 FPS** on replay. The 720p input with radar and H.264 output reached **82.26727789251973 FPS** median. [Timings by file](benchmarks/real/v11).
+Apple M5 Pro processed 6,505 mixed pre-impact frames at **78.34264270361571 FPS** pooled, including decoding and guarded reports. Only 69/85 clips exceeded 60 FPS in that pass. [Per-file data, timing repeats, evaluation rules and failures](benchmarks/RESULTS.md).
 
 **Research only.** The system misses collisions and may assign the wrong vehicles. Do not use it to make driving decisions.
 
@@ -39,7 +38,7 @@ Apple M5 Pro processed 5,686 pre-impact frames at **60.080653919027455 FPS** in 
 Use a fresh Python 3.12 or 3.13 virtual environment with stable Rust and a native linker. One-time preparation downloads and verifies the upstream checkpoints, then exports two CPU graphs.
 
 ```sh
-git clone --branch v0.11.0 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.12.0 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m venv .venv
 source .venv/bin/activate
@@ -149,7 +148,7 @@ The optional `--encoder` extracts patch features for each real crop. Rust uses c
 
 ## Roadmap
 
-1. Reduce unmatched small boxes and test pair confirmation on unseen camera locations.
+1. Reduce roundabout alerts and test short rear-end approaches on new camera sites.
 2. Have independent annotators track both participants over time and label braking onset and occlusion.
 3. Validate range against surveyed camera geometry and measure tail latency on additional CPUs.
 
@@ -164,6 +163,7 @@ python -m benchmarks.real.pair_report
 python -m benchmarks.real.visibility_report
 python -m benchmarks.real.encounter_report
 python -m benchmarks.real.occlusion_report
+python -m benchmarks.real.attribution_report
 cargo clippy --locked --all-targets -- -D warnings
 python benchmarks/motion.py
 python benchmarks/stress.py
