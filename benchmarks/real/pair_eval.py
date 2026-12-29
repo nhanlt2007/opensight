@@ -30,6 +30,9 @@ def replay(
     protect_pairs=False,
     joint=False,
     view_aware=False,
+    bridge=False,
+    control_duration=6,
+    observe=None,
 ):
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
@@ -47,6 +50,7 @@ def replay(
             protect_pairs=protect_pairs,
             joint=joint,
             view_aware=view_aware,
+            bridge=bridge,
         )
         if visibility and not legacy_pairs
         else MetricSession(fps, detector, depth, legacy_pairs=True)
@@ -62,10 +66,12 @@ def replay(
             if not ok:
                 break
             ts = cap.get(0) / 1000
-            if control and ts >= 6 or row and n == int(row["accident_frame"]):
+            if control and ts >= control_duration or row and n == int(row["accident_frame"]):
                 break
             report = session.step(image, ts)[0]
             stats["focus"] += int(report["focus_pass"])
+            if observe is not None:
+                observe(n, ts, report)
             if anchor and n == int(anchor["frame"]):
                 snapshots["proposal"] = {t["id"]: t["box"] for t in report["image_tracks"]}
                 snapshots["pair"] = snapshots["proposal"]
@@ -115,7 +121,7 @@ def replay(
         ):
             raise ValueError((path, n, ts))
     elif control:
-        if not ok or ts < 6:
+        if not ok or ts < control_duration:
             raise ValueError((path, n, ts))
     elif abs(n - total) > 2:
         raise ValueError((path, n, total))

@@ -41,7 +41,7 @@ class Keyframes:
         return self.boxes
 
 
-def propagate(before, after, boxes):
+def propagate(before, after, boxes, *, indexed=False):
     import cv2
 
     rect = np.array([d.xyxy for d in boxes], np.float32)
@@ -83,7 +83,8 @@ def propagate(before, after, boxes):
             min(h, float(b) + y + dh),
         )
         if box[2] - box[0] > 2 and box[3] - box[1] > 2:
-            moved.append(Detection(d.label, d.score, box))
+            item = Detection(d.label, d.score, box)
+            moved.append((i, item) if indexed else item)
     return moved
 
 

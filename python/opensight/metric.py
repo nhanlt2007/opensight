@@ -48,6 +48,8 @@ class MetricSession:
         protect_pairs=True,
         joint=True,
         view_aware=True,
+        bridge=True,
+        parallel_depth=False,
     ):
         if not 1 <= fps <= 120:
             raise ValueError("Require FPS in [1,120]")
@@ -71,14 +73,20 @@ class MetricSession:
             None if moving else ConflictNet(verify=context, braking=self.rear, trial=trial)
         )
         self.worker = ThreadPoolExecutor(1, thread_name_prefix="cctv") if self.conflict else None
+        self.depth_worker = (
+            ThreadPoolExecutor(1, thread_name_prefix="depth") if parallel_depth else None
+        )
         self.fps = fps
         self.steps = round(2 * fps)
         self.direction = direction
         self.moving = moving
         self.flow = Keyframes(detector or WorldDetector())
         self.joint = joint and not legacy_pairs
+        self.bridge = bridge and self.joint
         self.participants = (
-            Participants(self.flow.detector, enhanced=not legacy_pairs, joint=self.joint)
+            Participants(
+                self.flow.detector, enhanced=not legacy_pairs, joint=self.joint, bridge=self.bridge
+            )
             if self.rear and participants and not trial
             else None
         )
@@ -124,6 +132,9 @@ class MetricSession:
         self.used = set()
 
     def close(self):
+        if self.depth_worker is not None:
+            self.depth_worker.shutdown(wait=True)
+            self.depth_worker = None
         if self.worker is not None:
             self.worker.shutdown(wait=True)
             self.worker = None
@@ -155,8 +166,18 @@ class MetricSession:
             self.bev.index = 0
             self.bev.generation += 1
         self.last_time = ts
-        boxes = self.flow(image)
-        plane = self.bev.step(image, boxes)
+        if self.depth_worker is not None and self.bev.needs_depth(image):
+            # Both jobs read the same frame. Join even when detection fails so
+            # callers can safely reuse the buffer on return.
+            future = self.depth_worker.submit(self.bev.depth, image)
+            try:
+                boxes = self.flow(image)
+            finally:
+                prediction = future.result()
+            plane = self.bev.step(image, boxes, prediction=prediction)
+        else:
+            boxes = self.flow(image)
+            plane = self.bev.step(image, boxes)
         size = self.bev.size
         if self.generation != self.bev.generation:
             self.reset()
@@ -232,6 +253,15 @@ class MetricSession:
                             change = adjustment(score, shift)
                             threshold += change
                             details.update(street_score=score, view_adjustment=change)
+                        if self.bridge:
+                            from .occlusion import adjust_pairs
+
+                            adjust_pairs(details, measurements, shift)
+                            threshold = self.social.motion_threshold + max(
+                                -0.35, threshold - self.social.motion_threshold
+                            )
+                            details["view_adjustment"] = threshold - self.social.motion_threshold
+                            details["occlusion_aware"] = True
                         alerts = resolve(alerts, details, measurements, threshold)
                     else:
                         level, measurements = self.local.measure(ts, motion, self.conflict)

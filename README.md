@@ -1,4 +1,4 @@
-# OpenSight · v0.10.0
+# OpenSight · v0.11.0
 
 ![Real highway video with radar, estimated ground velocities and two-second forecasts](assets/demo_preview.gif)
 
@@ -12,34 +12,34 @@ The GIF uses **review** on ordinary UA-DETRAC highway traffic. A red candidate i
 
 [Tiếng Việt](docs/vi.md) · [Benchmarks and failures](benchmarks/RESULTS.md) · [Guard](docs/guard.md) · [Rust API](docs/core.md) · [Security](SECURITY.md)
 
-## What changed in 0.10.0
+## What changed in 0.11.0
 
-Guarded now [ranks up to eight candidate vehicle pairs](docs/encounter.md) against local motion. It can report a location without assigning IDs when two candidates are too close to call. It also adjusts the threshold using background motion and the estimated viewpoint. Use `opensight guard --source cctv.mp4 --v09` to compare with 0.9. The Rust API is unchanged.
+OpenSight now [tracks briefly hidden vehicles](docs/occlusion.md) using forward and backward optical flow. A tilde beside an image ID marks a recovered box. The tracker rejects pairs made entirely from recovered boxes. Use `--require-pair` to limit collision notifications to alerts with two image IDs, or `--v10` to compare with the previous policy.
 
-**Seven more crashes localized, no gain in correct vehicle pairs.** Both versions ran on the same 163 new video files. Some locations were correct even when the warning named the wrong vehicles or contained no IDs.
+**Guarded localized 47 of 77 new crashes (61.04%).** Both participants were tracked more often in overlapping traffic. The number of verified crash pairs stayed the same.
 
-| Final test | 0.9 guarded | 0.10 guarded |
+| Paired video tests | 0.10 | 0.11 |
 |---|---:|---:|
-| Correct location in the final 1.5 seconds | 28/64 | 35/64 |
-| Correct location at least 0.5 seconds ahead in that window | 19/64 | 23/64 |
-| Top pair and location correct on marked clips | 4/18 | 4/18 |
-| Normal videos with a collision alert | 3/99 | 3/99 |
-| Elevated views | 0/22 | 3/22 |
-| Street and other views | 3/71 | 0/71 |
-| Low light | 0/6 | 0/6 |
+| Both overlapping vehicles matched, 22 UA-DETRAC sequences | 734/2085 | 808/2085 |
+| Both retained their IDs from the previous frame | 685/2085 | 758/2085 |
+| Correct location in the final 1.5 seconds | 45/77 | 47/77 |
+| Correct location at least 0.5 seconds ahead in that window | 28/77 | 27/77 |
+| Correct top pair and location on marked crashes | 8/18 | 8/18 |
+| Previously tested normal videos with an alert | 3/99 | 0/99 |
+| New four-second pre-incident controls with an alert | 24/96 | 31/96 |
 
-The new test contained 56 T-bones and eight sideswipes. Only seven of the 18 marked clips had two compatible tracked boxes at the reference frame. The single-frame marks are approximate and unreviewed. **Review** localized 50/64 but flagged all 99 normal videos. [Pair audit, rear-end regression test and all failures](benchmarks/RESULTS.md).
+The new controls end at least two seconds before a later single-vehicle crash. They may contain hazards. The 99 normal files were used in development. **A false alarm rate below 5% across camera views remains unproven.** The pair-only option flagged 7/96 controls but localized only 28/77 crashes. The pair marks lack independent review. [Full protocols, ID switches and missed cases](benchmarks/RESULTS.md).
 
-Apple M5 Pro processed the 64 crash clips at **72.8981176909681 FPS** pooled for decoding and guarded reports. 51/64 exceeded 60 FPS. A separate 720p input with radar rendering and H.264 export reached **80.59155494679759 FPS** median over three runs. [Per-file timings](benchmarks/real/v10/final/crash-speed.csv).
+Apple M5 Pro processed 5,686 pre-impact frames at **60.080653919027455 FPS** in the first default run and **64.64087842592488 FPS** on replay. The 720p input with radar and H.264 output reached **82.26727789251973 FPS** median. [Timings by file](benchmarks/real/v11).
 
-**Research only.** Guarded recall reached 54.6875%. Elevated-view false alarms exceeded 5%. Do not use this system to make driving decisions.
+**Research only.** The system misses collisions and may assign the wrong vehicles. Do not use it to make driving decisions.
 
 ## Run the radar
 
 Use a fresh Python 3.12 or 3.13 virtual environment with stable Rust and a native linker. One-time preparation downloads and verifies the upstream checkpoints, then exports two CPU graphs.
 
 ```sh
-git clone --branch v0.10.0 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.11.0 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m venv .venv
 source .venv/bin/activate
@@ -163,6 +163,7 @@ python -m benchmarks.real.rear_report
 python -m benchmarks.real.pair_report
 python -m benchmarks.real.visibility_report
 python -m benchmarks.real.encounter_report
+python -m benchmarks.real.occlusion_report
 cargo clippy --locked --all-targets -- -D warnings
 python benchmarks/motion.py
 python benchmarks/stress.py

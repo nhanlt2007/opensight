@@ -9,10 +9,21 @@ from pathlib import Path
 
 import cv2
 
-from .alerts import Notifications
+from .alerts import COLLISION, Notifications
 from .conflict import LEVELS
 from .metric import MetricSession
 from .social import SocialConfig
+
+
+def require_pair(row):
+    """Filter notification candidates without rewriting the detector or motion history."""
+    row["require_pair"] = True
+    row["alerts"] = [
+        a
+        for a in row["alerts"]
+        if a["kind"] != COLLISION
+        or (a.get("source") == "image_pair" and len(set(a.get("image_ids", ()))) == 2)
+    ]
 
 
 def capture(source):
@@ -120,6 +131,17 @@ def main(argv=None):
     g.add_argument(
         "--legacy-pairs", action="store_true", help="Reproduce v0.8 participant decisions"
     )
+    g.add_argument(
+        "--require-pair",
+        action="store_true",
+        help="Only emit collision alerts with two visual vehicle IDs",
+    )
+    g.add_argument(
+        "--parallel-depth",
+        action="store_true",
+        help="Run depth alongside keyframe detection on multicore CPUs",
+    )
+    g.add_argument("--v10", action="store_true", help="Replay the 0.10 guarded policy")
     g.add_argument("--v09", action="store_true", help="Replay the 0.9 guarded policy")
     g.add_argument("--fps", type=float, help="Override nominal frame rate")
     g.add_argument("--record", type=Path, help="Save HUD as MP4")
@@ -134,6 +156,20 @@ def main(argv=None):
         )
     except (ValueError, TypeError, OSError) as exc:
         p.error(str(exc))
+    if a.require_pair and (
+        a.dashcam or a.no_participants or not social.enabled or a.context or a.policy != "guarded"
+    ):
+        p.error("--require-pair requires fixed-camera guarded with social and participants enabled")
+    if a.v10 and (
+        a.v09
+        or a.legacy_pairs
+        or a.no_participants
+        or a.dashcam
+        or a.context
+        or not social.enabled
+        or a.policy != "guarded"
+    ):
+        p.error("--v10 requires fixed-camera guarded without other compatibility flags")
     if a.v09 and (
         a.legacy_pairs
         or a.no_participants
@@ -187,6 +223,8 @@ def main(argv=None):
             participants=not a.no_participants,
             legacy_pairs=a.legacy_pairs,
             joint=not a.v09,
+            bridge=not a.v10,
+            parallel_depth=a.parallel_depth,
         )
         notifier = Notifications(url, a.bell)
         for path in targets:
@@ -201,6 +239,8 @@ def main(argv=None):
                 break
             ts = time.monotonic() - start if live else cap.get(cv2.CAP_PROP_POS_MSEC) / 1000
             row, *_ = session.step(im, ts)
+            if a.require_pair:
+                require_pair(row)
             print(json.dumps(row, allow_nan=False, separators=(",", ":")), file=stream, flush=True)
             notifier.send(row)
             n += 1

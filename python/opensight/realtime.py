@@ -77,6 +77,10 @@ class CpuDetector:
         """Local crop only. Never lower the threshold of the full-frame model."""
         return self._detect(frame, max(0.08, 0.65 * self.threshold))
 
+    def partial(self, frame):
+        """Low-score local observations for the image tracker only."""
+        return self._detect(frame, max(0.055, self.threshold * 0.35))
+
     def _detect(self, frame, threshold):
         import cv2
 

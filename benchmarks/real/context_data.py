@@ -95,6 +95,7 @@ def main():
     parser.add_argument(
         "--v09-check", action="store_true", help="Fetch the 111 v0.9 release test videos"
     )
+    parser.add_argument("--v11", action="store_true", help="Fetch 173 ACCIDENT videos for 0.11")
     parser.add_argument("--v10", action="store_true", help="Fetch 159 development videos for 0.10")
     parser.add_argument(
         "--v10-final", action="store_true", help="Fetch 163 release test videos for 0.10"
@@ -112,6 +113,7 @@ def main():
     if (
         sum(
             [
+                args.v11,
                 args.v10_final,
                 args.viewpoint,
                 args.v10,
@@ -163,7 +165,9 @@ def main():
         return
     if args.other_views and not args.v08:
         parser.error("--other-views requires --v08")
-    if args.v10_final:
+    if args.v11:
+        selected = [dict(r, group="fresh") for r in manifest(ROOT.parent / "v11")]
+    elif args.v10_final:
         selected = manifest(ROOT.parent / "v10/final")
     elif args.v10:
         selected = manifest(ROOT.parent / "v10")

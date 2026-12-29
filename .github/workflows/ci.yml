@@ -31,6 +31,7 @@ jobs:
       - run: python -m benchmarks.real.pair_report
       - run: python -m benchmarks.real.visibility_report
       - run: python -m benchmarks.real.encounter_report
+      - run: python -m benchmarks.real.occlusion_report
   integration:
     env:
       HF_HUB_DISABLE_XET: "1"

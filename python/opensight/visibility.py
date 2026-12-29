@@ -63,6 +63,8 @@ def _target(rows, peaks):
 class Detail:
     """One local detection budget, with checked flow between updates."""
 
+    partial = False
+
     def __init__(self, detector):
         self.detector = detector
         self.previous = None
@@ -88,6 +90,8 @@ class Detail:
             top = round(min(h - height, max(0, y * h - height * 0.5)))
             crop = image[top : top + height, left : left + width]
             detect = getattr(self.detector, "detail", self.detector)
+            if self.partial:
+                detect = getattr(self.detector, "partial", detect)
             found = []
             for d in detect(crop):
                 l, t, r, b = d.xyxy
@@ -127,3 +131,9 @@ def signatures(rows, image):
         patch = image[y - c : y + c + 1 : max(c, 1), x - a : x + a + 1 : max(a, 1)]
         result[j] = tuple(map(float, patch.mean((0, 1))))
     return result
+
+
+class PartialDetail(Detail):
+    """Reuse the one-crop budget to look for partially visible vehicles."""
+
+    partial = True

@@ -205,6 +205,13 @@ def resolve(alerts, details, measurements, threshold):
                 continue
             # Projected contact resolves off-center peaks. Do not invent a metric TTC.
             risk += 0.65 * min(1.5, quality)
+            if (
+                details.get("occlusion_aware")
+                and pair.get("cross_traffic")
+                and details["camera_shift"] <= 0.22
+                and (pair["geometry"]["closing"] >= 2 or pair["geometry"]["persistence"] >= 0.25)
+            ):
+                risk += min(2.5, max(0, offset)) + 0.8
             if risk < offset + 0.15 + 0.7 * max(0, 1 - flow):
                 continue
             contact = tuple(0.6 * x + 0.4 * y for x, y in zip(pair["point"], point))
@@ -217,6 +224,12 @@ def resolve(alerts, details, measurements, threshold):
                 pair_quality=quality,
             )
         else:
+            if details.get("occlusion_aware"):
+                from .occlusion import motion_adjustment
+
+                risk += motion_adjustment(
+                    sample, details["camera_shift"], details.get("view_adjustment", 0)
+                )
             if not sample["prior"] or risk < offset + 1.15 + 2.1 * max(0, 1 - flow):
                 continue
             ids = set()
@@ -237,6 +250,8 @@ def resolve(alerts, details, measurements, threshold):
     if details.get("camera_shift", 1.0) <= 0.22:
         for pair in details["image_pairs"]:
             g = pair["geometry"]
+            if pair.get("bridged_ids"):
+                continue
             if not (
                 pair["evidence"] >= 1.5 + offset
                 and g["crossing"]

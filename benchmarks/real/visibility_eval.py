@@ -56,10 +56,13 @@ def run(args):
                     visibility=True,
                     legacy_pairs=args.legacy_pairs,
                     final=args.final or args.check or args.retest or cohort10,
+                    bridge=args.v11_regression,
                     joint=(cohort10 and not args.v09) or (args.check and args.retest),
                     view_aware=args.release_test or args.retest and (args.v10_test or args.check),
                     protect_pairs=args.check or args.retest or cohort10,
                 )
+                if args.v11_regression:
+                    result = {"group": group, **result}
                 result = {"clip": path.stem, **result}
                 if not i:
                     writer = csv.DictWriter(f, fieldnames=list(result), lineterminator="\n")
@@ -93,7 +96,12 @@ if __name__ == "__main__":
         "--release-test", action="store_true", help="Evaluate the 0.10 release cohort"
     )
     p.add_argument("--v09", action="store_true", help="Score the 0.9 baseline on the 0.10 cohort")
+    p.add_argument(
+        "--v11-regression", action="store_true", help="Apply 0.11 to the 0.10 release sample"
+    )
     args = p.parse_args()
+    if args.v11_regression and (not args.release_test or args.v09):
+        p.error("--v11-regression requires --release-test without --v09")
     if (args.v09 and not (args.v10_test or args.release_test)) or (
         (args.v10_test or args.release_test) and args.legacy_pairs
     ):

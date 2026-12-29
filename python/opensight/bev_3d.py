@@ -188,14 +188,20 @@ class AutoBEV:
         self.generation = 0
         self.size = None
 
-    def step(self, bgr, boxes):
+    def needs_depth(self, bgr):
+        size = (bgr.shape[1], bgr.shape[0])
+        missing = self.plane is None or self.size != size
+        return self.index % self.interval == 0 or (missing and self.index % 5 == 0)
+
+    def step(self, bgr, boxes, *, prediction=None):
         size = (bgr.shape[1], bgr.shape[0])
         if self.size != size:
             self.plane = None
             self.generation += 1
             self.size = size
-        if self.index % self.interval == 0 or (self.plane is None and self.index % 5 == 0):
-            new = fit_plane(self.depth(bgr), size, boxes, self.hfov)
+        if self.needs_depth(bgr):
+            depth = self.depth(bgr) if prediction is None else prediction
+            new = fit_plane(depth, size, boxes, self.hfov)
             old = self.plane
             if old and new:
                 jump = np.linalg.norm(new.coeff - old.coeff) / np.linalg.norm(old.coeff)

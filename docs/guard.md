@@ -19,7 +19,7 @@ opensight guard --source cctv.mp4 --policy balanced --jsonl balanced.jsonl
 opensight guard --source cctv.mp4 --policy review --jsonl review.jsonl
 ```
 
-The default **guarded** policy [ranks pairs against local motion](encounter.md) and adjusts the threshold using image appearance and background motion. For comparisons, use `--v09` for [0.9](visibility.md) or `--legacy-pairs` for [0.8](participants.md). Both require fixed-camera guarded with participants and social cues enabled. Use `--no-participants` to disable the participant pipeline. The new policy can issue an anonymous `localized_motion` alert. Rejected candidates in `visibility_rejections` are diagnostic only.
+The default **guarded** policy [recovers short gaps with pixel motion](occlusion.md) and ranks pairs against local motion. Use `--parallel-depth` to overlap depth prediction and keyframe detection on a multicore CPU. Both jobs finish before the current frame advances. Use `--require-pair` to suppress collision notifications without two visual IDs. This option reduces recall. For comparisons, use `--v10` for [0.10](encounter.md), `--v09` for [0.9](visibility.md) or `--legacy-pairs` for [0.8](participants.md). These compatibility flags require fixed-camera guarded with participants and social cues enabled. Use `--no-participants` to disable the participant pipeline. The new policy can issue an anonymous `localized_motion` alert. Rejected candidates in `visibility_rejections` are diagnostic only.
 
 ### Earlier decision rules
 

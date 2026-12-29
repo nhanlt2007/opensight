@@ -2,6 +2,7 @@
 Time full decoded frames to guarded reports, excluding session setup, rendering and disk output.
 """
 
+import argparse
 import csv
 import statistics
 import sys
@@ -15,9 +16,14 @@ from opensight.metric import MetricSession
 from opensight.realtime import WorldDetector
 
 cv2.setNumThreads(1)
-root = Path(sys.argv[1])
-with Path(sys.argv[2]).open() as f:
-    plan = list(csv.DictReader(f))
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("root", type=Path)
+parser.add_argument("ledger", type=Path)
+parser.add_argument("--parallel-depth", action="store_true")
+args = parser.parse_args()
+root = args.root
+with args.ledger.open() as f:
+    plan = [r for r in csv.DictReader(f) if r.get("group", "fresh") == "fresh"]
 detector = WorldDetector()
 depth = MetricDepth()
 log = csv.writer(sys.stdout, lineterminator="\n")
@@ -41,7 +47,7 @@ for row in plan:
     cap = cv2.VideoCapture(str(root / (row["clip"] + ".mp4")))
     count = int(row["frames"])
     ticks = []
-    session = MetricSession(cap.get(5), detector, depth)
+    session = MetricSession(cap.get(5), detector, depth, parallel_depth=args.parallel_depth)
     events = 0
     try:
         begin = time.perf_counter_ns()

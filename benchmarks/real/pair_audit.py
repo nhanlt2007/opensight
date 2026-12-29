@@ -30,7 +30,13 @@ def audit(
 ):
     cap = cv2.VideoCapture(str(path))
     session = MetricSession(
-        cap.get(5), detector, depth, legacy_pairs=not release, joint=joint, view_aware=view_aware
+        cap.get(5),
+        detector,
+        depth,
+        legacy_pairs=not release,
+        joint=joint,
+        bridge=False,
+        view_aware=view_aware,
     )
     window = []
     boxes = {}

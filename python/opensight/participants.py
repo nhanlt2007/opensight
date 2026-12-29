@@ -199,11 +199,20 @@ def _candidate(a, b, boxes, peaks):
     return {"image_ids": (i, k), "point": point, "features": feat, "peak": nearest}
 
 
-def proposals(tracker, visible, boxes, peaks):
+def proposals(tracker, visible, boxes, peaks, projected=None):
     def stable(q):
         return len(q) >= 3 and q[-1][0] - q[0][0] >= 0.14
 
-    active = [(i, j, tracker.history[i]) for i, j in visible.items() if stable(tracker.history[i])]
+    active = []
+    for i, j in visible.items():
+        q = tracker.history[i]
+        if not stable(q):
+            continue
+        if projected and i in projected:
+            l, t, r, b = boxes[j][2:]
+            q = deque(q)
+            q.append((tracker.last, (l + r) / 2, (t + b) / 2, r - l, b - t))
+        active.append((i, j, q))
     active.sort(key=lambda a: -boxes[a[1]][1])
     return [p for a, b in combinations(active[:32], 2) if (p := _candidate(a, b, boxes, peaks))]
 
@@ -329,14 +338,16 @@ def confirmed(features, score, threshold):
 class Participants:
     """Frame-local links to metric IDs. Retain image histories across plane refits."""
 
-    def __init__(self, detector, *, enhanced=False, joint=False):
+    def __init__(self, detector, *, enhanced=False, joint=False, bridge=False):
         import json
 
-        from .visibility import Detail
+        from .occlusion import Bridge
+        from .visibility import Detail, PartialDetail
 
+        self.bridge = Bridge() if bridge else None
         self.joint = joint
         self.enhanced = enhanced
-        self.focus_type = Detail if enhanced else Focus
+        self.focus_type = PartialDetail if bridge else Detail if enhanced else Focus
         from pathlib import Path
 
         self.model = json.loads(Path(__file__).with_name("pair.json").read_text())
@@ -359,6 +370,9 @@ class Participants:
         from .visibility import signatures
 
         visible = self.tracks.update(ts, rows, signatures(rows, image) if self.enhanced else None)
+        projected = (
+            self.bridge.extend(ts, gray, self.tracks, visible, rows) if self.bridge else set()
+        )
         metric = {index: k for k, index in live.items()}
         tracks = [
             {"id": k, "box": rows[j][2:], "metric_id": metric.get(j), "focused": j >= len(boxes)}
@@ -366,8 +380,10 @@ class Participants:
         ]
         if self.enhanced:
             for track in tracks:
+                if self.bridge:
+                    track["bridged"] = track["id"] in projected
                 track["reacquired"] = track["id"] in self.tracks.reacquired
-        candidates = proposals(self.tracks, visible, rows, peaks) if due else []
+        candidates = proposals(self.tracks, visible, rows, peaks, projected) if due else []
         if due:
             self.memory.extend(ts, candidates)
         ranked = []
@@ -387,6 +403,11 @@ class Participants:
                     "confirmed": confirmed(f, score, threshold),
                 }
             )
+            if self.bridge:
+                ranked[-1]["bridged_ids"] = tuple(i for i in ids if i in projected)
+                ranked[-1]["heading_cosine"] = f[12]
+                ranked[-1]["slower_speed"] = f[11]
+                ranked[-1]["approach_history_s"] = f[17]
             if self.joint:
                 from .encounter import describe
 
@@ -424,4 +445,7 @@ def draw_pair(view, event, dx, dy, width, height):
         x, y, u, v = box
         start = (dx + round(x * width), dy + round(y * height))
         cv2.rectangle(view, start, (dx + round(u * width), dy + round(v * height)), color, 2)
-        cv2.putText(view, f"I{k}", (start[0], max(14, start[1] - 3)), 0, 0.5, color, 2, cv2.LINE_AA)
+        suffix = "~" if k in event.get("bridged_ids", ()) else ""
+        cv2.putText(
+            view, f"I{k}{suffix}", (start[0], max(14, start[1] - 3)), 0, 0.5, color, 2, cv2.LINE_AA
+        )
