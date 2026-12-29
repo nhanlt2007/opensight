@@ -229,3 +229,19 @@ def test_parallel_and_serial_reports_agree_on_real_frames():
         serial.close()
         parallel.close()
     assert parallel.depth_worker is None
+
+
+def test_continuous_flow_extension_requires_a_partial_occluder():
+    tracker, bridge = sequence()
+    bridge.extended = True
+    ts = 0.20
+    rows = [("car", 0.8, 0.24, 0.25, 0.44, 70 / 120)]
+    visible = tracker.update(ts, rows)
+    bridge.extend(ts, moving_frame(8), tracker, visible, rows)
+    for i in range(5, 14):
+        ts = i / 20
+        rows = [("car", 0.95, 0.37 + 0.01 * i, 0.25, 0.57 + 0.01 * i, 70 / 120)]
+        visible = tracker.update(ts, rows)
+        hidden = bridge.extend(ts, moving_frame(2 * i), tracker, visible, rows)
+        assert (1 in hidden) == (i < 13)
+        assert tracker.history[1][-1][0] == 0.20

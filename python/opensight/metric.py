@@ -54,7 +54,24 @@ class MetricSession:
         circulation=True,
         roundabout=False,
         recovery=False,
+        temporal=False,
     ):
+        if temporal and (
+            recovery
+            or not circulation
+            or not attribution
+            or not bridge
+            or not joint
+            or legacy_pairs
+            or legacy
+            or trial
+            or moving
+            or not participants
+            or context
+            or policy != "guarded"
+            or (social is not None and not social.enabled)
+        ):
+            raise ValueError("Temporal mode requires current fixed-camera guarded without recovery")
         if not 1 <= fps <= 120:
             raise ValueError("Require FPS in [1,120]")
         if policy not in LEVELS:
@@ -118,7 +135,16 @@ class MetricSession:
         elif roundabout or recovery:
             raise ValueError("Roundabout mode requires the current fixed-camera guard")
         self.recovery = None
-        if self.circulation and recovery:
+        self.closing = None
+        if temporal:
+            from .closing import ClosingPair
+            from .temporal import Temporal
+
+            self.closing = ClosingPair()
+
+            self.recovery = Temporal()
+            self.participants.bridge.extended = True
+        elif self.circulation and recovery:
             from .recovery import Recovery
 
             self.recovery = Recovery()
@@ -325,6 +351,12 @@ class MetricSession:
                             )
             elif event:
                 alerts.insert(0, event)
+        if self.closing is not None:
+            details["closing_pair"] = self.closing.step(
+                ts,
+                details["image_tracks"],
+                reset=bool(pending is not None and not self.conflict.zoom.history),
+            )
         return (
             {
                 **details,

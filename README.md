@@ -1,4 +1,4 @@
-# OpenSight · v0.14.0
+# OpenSight · v0.15.0
 
 ![Real highway video with radar, estimated ground velocities and two-second forecasts](assets/demo_preview.gif)
 
@@ -12,22 +12,23 @@ The GIF uses **review** on ordinary UA-DETRAC highway traffic. A red candidate i
 
 [Tiếng Việt](docs/vi.md) · [Benchmarks and failures](benchmarks/RESULTS.md) · [Guard](docs/guard.md) · [Rust API](docs/core.md) · [Security](SECURITY.md)
 
-## What changed in 0.14.0
+## What changed in 0.15.0
 
-The new [recovery option](docs/recovery.md) uses motion before braking or turning to find conflicts that the default guard misses. It can follow one briefly hidden vehicle and declines to name a pair when two candidates compete for the same vehicle.
+The [temporal option](docs/temporal.md) checks whether the same vehicles keep closing, including during braking or a brief gap in detection. Add `--confirm-pair` to wait for three observations before emitting a collision alert. Both are optional. The default guard stays unchanged.
 
-**Recovery also increased alarms before the event window, so it stays off by default.** The 51 new roundabout files include collisions and near misses. Camera sites may repeat.
+**More event detections came with extra alarms.** The 51 roundabout recordings informed tuning. They contain collisions and near misses. Only 13 had a temporal warning before the annotated start.
 
-| Same video, two policies | Default guarded | Guarded with `--recovery` |
-|---|---:|---:|
-| Warning during the 1.5 s before annotated start | 2/51 | 10/51 |
-| Warning from 1.5 s before start through event end | 6/51 | 27/51 |
-| Top pair correct near a marked frame, retrospective | 1/19 | 8/19 |
-| Normal roundabout recordings flagged, training data | 1/66 | 2/66 |
-| Other new roundabout openings flagged, first 3 seconds | 1/34 | 5/34 |
-| Rear impact pair and point correct, prior marked cases | 3/7 | 3/7 |
+| On the same recordings | 0.14 recovery | 0.15 temporal | Temporal + confirmation |
+|---|---:|---:|---:|
+| Warning in the 1.5 seconds before onset | 10/51 | 13/51 | 5/51 |
+| Warning from 1.5 seconds before onset through event end | 27/51 | 33/51 | 15/51 |
+| Correct pair on marked roundabout examples | 8/19 | 8/19 | 6/19 |
+| Normal training recordings flagged | 2/66 | 4/66 | 0/66 |
+| Correct pair on newly marked HWID12 rear examples | 2/9 | 2/9 | 1/9 |
 
-Recovery averaged **74.85393206003542 FPS** on Apple M5 Pro across 11,558 frames from decode through guard output. Only 23/51 clips exceeded 60 FPS. Rendering is separate. [Full timing, identity checks and failure cases](benchmarks/RESULTS.md).
+On a later five-second segment from each of 40 UA-DETRAC test scenes, confirmation reduced the number flagged from 7 to 2. These are tracking sequences without verified incident labels. A false-alarm rate below 5% on new cameras remains unproven.
+
+On Apple M5 Pro, temporal processing with `--fast` reached **65.34493274420122 pooled FPS** across 11,558 frames, up from 59.92753722289217 in serial replay. Only 22/51 clips exceeded 60 FPS, up from 15/51. Timing includes decoding through report generation and excludes rendering and output. [Benchmarks and failures](benchmarks/RESULTS.md).
 
 **Research only.** The system misses collisions and may assign the wrong vehicles. Do not use it to make driving decisions.
 
@@ -36,7 +37,7 @@ Recovery averaged **74.85393206003542 FPS** on Apple M5 Pro across 11,558 frames
 Use a fresh Python 3.12 or 3.13 virtual environment with stable Rust and a native linker. One-time preparation downloads and verifies the upstream checkpoints, then exports two CPU graphs.
 
 ```sh
-git clone --branch v0.14.0 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.15.0 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m venv .venv
 source .venv/bin/activate
@@ -54,6 +55,8 @@ On Windows PowerShell activate with `.venv\Scripts\Activate.ps1`. No input file 
 
 ```sh
 opensight guard --source traffic.mp4 --jsonl runs/traffic.jsonl --record runs/hud.mp4
+opensight guard --source traffic.mp4 --temporal --fast --jsonl runs/temporal.jsonl
+opensight guard --source traffic.mp4 --temporal --confirm-pair --jsonl runs/confirmed.jsonl
 opensight guard --source traffic.mp4 --recovery --jsonl runs/recovery.jsonl
 opensight guard --source traffic.mp4 --context --jsonl runs/experimental.jsonl
 opensight guard --source dashcam.mp4 --dashcam --show --bell
@@ -165,6 +168,7 @@ python -m benchmarks.real.occlusion_report
 python -m benchmarks.real.attribution_report
 python -m benchmarks.real.junction_report
 python -m benchmarks.real.recovery_report
+python -m benchmarks.real.temporal_report
 cargo clippy --locked --all-targets -- -D warnings
 python benchmarks/motion.py
 python benchmarks/stress.py

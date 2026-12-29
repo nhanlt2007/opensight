@@ -137,6 +137,11 @@ def main(argv=None):
         help="Only emit collision alerts with two visual vehicle IDs",
     )
     g.add_argument(
+        "--fast",
+        action="store_true",
+        help="Local files only: resize to at most 1280 pixels wide, prefetch one frame and run depth concurrently",
+    )
+    g.add_argument(
         "--parallel-depth",
         action="store_true",
         help="Run depth alongside keyframe detection on multicore CPUs",
@@ -145,6 +150,16 @@ def main(argv=None):
         "--recovery",
         action="store_true",
         help="Experimental fixed-camera event recovery (more false alarms)",
+    )
+    g.add_argument(
+        "--temporal",
+        action="store_true",
+        help="Experimental pair confirmation across frames, including hard braking",
+    )
+    g.add_argument(
+        "--confirm-pair",
+        action="store_true",
+        help="Require three reports of the same image pair before notifying",
     )
     g.add_argument("--v12", action="store_true", help="Replay the 0.12 guarded policy")
     g.add_argument(
@@ -168,12 +183,14 @@ def main(argv=None):
         )
     except (ValueError, TypeError, OSError) as exc:
         p.error(str(exc))
-    if a.require_pair and (
+    if (a.require_pair or a.confirm_pair) and (
         a.dashcam or a.no_participants or not social.enabled or a.context or a.policy != "guarded"
     ):
-        p.error("--require-pair requires fixed-camera guarded with social and participants enabled")
-    if (a.recovery or a.v12 or a.roundabout) and (
-        (a.recovery and a.v12)
+        flag = "--confirm-pair" if a.confirm_pair else "--require-pair"
+        p.error(f"{flag} requires fixed-camera guarded with social and participants enabled")
+    if (a.temporal or a.recovery or a.v12 or a.roundabout) and (
+        (a.temporal and (a.recovery or a.v12))
+        or (a.recovery and a.v12)
         or (a.v12 and a.roundabout)
         or a.v11
         or a.v10
@@ -186,7 +203,7 @@ def main(argv=None):
         or a.policy != "guarded"
     ):
         p.error(
-            "Select --v12 or --roundabout or --recovery with fixed-camera guarded and no other compatibility flags"
+            "Select --v12 or --roundabout or --recovery or --temporal with fixed-camera guarded and no other compatibility flags"
         )
     if a.v11 and (
         a.v10
@@ -241,15 +258,17 @@ def main(argv=None):
     url = os.environ.get(a.webhook_env) if a.webhook_env else None
     if a.webhook_env and not url:
         p.error("Webhook environment variable is empty")
-    cv2.setNumThreads(2)
     live = src.isdecimal() or "://" in src
+    if a.fast and (live or not Path(src).is_file()):
+        p.error("--fast requires a local video file")
+    cv2.setNumThreads(1 if a.fast else 2)
     cap = capture(src)
     if not cap.isOpened():
         p.error("Cannot open camera or video")
     fps = a.fps or cap.get(cv2.CAP_PROP_FPS)
     if not 1 <= fps <= 120:
         p.error("Invalid stream rate, provide --fps")
-    session = stream = writer = notifier = None
+    session = stream = writer = notifier = reader = None
     n = alerts = 0
     try:
         session = MetricSession(
@@ -266,24 +285,38 @@ def main(argv=None):
             attribution=not a.v11,
             circulation=not a.v12,
             recovery=a.recovery,
+            temporal=a.temporal,
             roundabout=a.roundabout,
-            parallel_depth=a.parallel_depth,
+            parallel_depth=a.parallel_depth or a.fast,
         )
+        from .confirmation import PairConfirmation
+
+        if a.fast:
+            from .reader import FileReader
+
+            reader = FileReader(cap, width=1280, prefetch=True)
+        confirmation = PairConfirmation() if a.confirm_pair else None
         notifier = Notifications(url, a.bell)
         for path in targets:
             path.parent.mkdir(parents=True, exist_ok=True)
         stream = a.jsonl.open("w", encoding="utf8") if a.jsonl else sys.stdout
         start = time.monotonic()
         while not a.limit or n < a.limit:
-            ok, im = cap.read()
+            if reader is None:
+                ok, im = cap.read()
+                ts = time.monotonic() - start if live else cap.get(cv2.CAP_PROP_POS_MSEC) / 1000
+            else:
+                ts, im = reader.read()
+                ok = im is not None
             if not ok:
                 if live or n == 0:
                     raise OSError("Input interrupted or empty")
                 break
-            ts = time.monotonic() - start if live else cap.get(cv2.CAP_PROP_POS_MSEC) / 1000
             row, *_ = session.step(im, ts)
             if a.require_pair:
                 require_pair(row)
+            if confirmation is not None:
+                confirmation.apply(row)
             print(json.dumps(row, allow_nan=False, separators=(",", ":")), file=stream, flush=True)
             notifier.send(row)
             n += 1
@@ -304,6 +337,8 @@ def main(argv=None):
                     break
         print(f"frames={n} alert_frames={alerts} ACI_updates={session.updates}", file=sys.stderr)
     finally:
+        if reader is not None:
+            reader.close()
         cap.release()
         if session:
             session.close()

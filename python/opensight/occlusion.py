@@ -10,6 +10,7 @@ class Bridge:
     """Keep an observed ID through a brief dropout using independent pixel support."""
 
     def __init__(self):
+        self.extended = False
         self.last = {}
         self.only_flow = {}
         self.previous = None
@@ -37,7 +38,13 @@ class Bridge:
                 continue
             seen, x, y, a, b = q[-1]
             gap = ts - seen
-            if gap > 0.28 or before is None:
+            # Extra time requires long observed history and uninterrupted flow.
+            limit = (
+                0.40
+                if self.extended and len(q) >= 5 and i in self.only_flow and score >= 0.25
+                else 0.28
+            )
+            if gap > limit or before is None:
                 continue
             vx, vy = _velocity(q)
             u, v = x + vx * gap, y + vy * gap
@@ -74,6 +81,13 @@ class Bridge:
             coords = (cx - a / 2, cy - b / 2, cx + a / 2, cy + b / 2)
             if min(coords) < 0 or max(coords) > 1 or any(_duplicate(coords, r[2:]) for r in rows):
                 continue
+            if gap > 0.28:
+                # Never extend a projection after it leaves the occluder or drifts.
+                residual = hypot(((l + r) / 2 - u) / a, ((t + d) / 2 - v) / b)
+                if residual > 0.22 or not any(
+                    0.10 < _overlap(coords, row[2:]) < 0.68 for row in rows[:observed_count]
+                ):
+                    continue
             if gap > 0.16 and not any(
                 _overlap(coords, row[2:]) > 0.04 for row in rows[:observed_count]
             ):

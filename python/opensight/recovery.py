@@ -314,7 +314,6 @@ class Recovery:
 
     def step(self, ts, d, alerts, threshold, reset=False):
         from .alerts import COLLISION
-        from .participants import rank
 
         if reset:
             self.paths = Paths()
@@ -323,8 +322,7 @@ class Recovery:
         if d["camera_shift"] > 0.22:
             return alerts
         offset = max(0.0, threshold - 1.5)
-        scored = [(p, x, rank(self.model, x)) for p, x in rows if circulating or rear_approach(x)]
-        best = select_pair(scored, circulating, offset)
+        best, choices = self.candidates(ts, d, rows, offset)
         existing = [a for a in alerts if a["kind"] == COLLISION]
         if best:
             quality, p, rear = best
@@ -355,11 +353,6 @@ class Recovery:
         if not circulating or existing:
             return alerts
         # A localized warning never borrows the nearest vehicle IDs.
-        choices = [
-            (rank(self.local, x), s)
-            for s, x in local_rows(ts, d, self.paths.frames)
-            if x[16] and max(s["support"], s["contact_margin"]) > 0
-        ]
         if choices:
             quality, s = max(choices, key=lambda a: a[0])
             if quality >= 1.4 + offset:
@@ -376,3 +369,17 @@ class Recovery:
                     },
                 ]
         return alerts
+
+    def candidates(self, ts, d, rows, offset):
+        from .participants import rank
+
+        circulating = d["circulating"]
+        scored = [(p, x, rank(self.model, x)) for p, x in rows if circulating or rear_approach(x)]
+        best = select_pair(scored, circulating, offset)
+        if best or not circulating:
+            return best, []
+        return None, [
+            (rank(self.local, x), s)
+            for s, x in local_rows(ts, d, self.paths.frames)
+            if x[16] and max(s["support"], s["contact_margin"]) > 0
+        ]

@@ -21,6 +21,12 @@ opensight guard --source cctv.mp4 --policy review --jsonl review.jsonl
 
 The default **guarded** policy [recovers short gaps with pixel motion](occlusion.md) and checks [pair history and local motion](attribution.md). Use `--parallel-depth` to overlap depth prediction and keyframe detection on a multicore CPU. Both jobs finish before the current frame advances. Use `--require-pair` to suppress collision notifications without two visual IDs. This option reduces recall. The [roundabout check](circulation.md) requires repeated evidence from the same two vehicles when the camera looks like a circulating junction. Use `--roundabout` to force this stricter mode. It can substantially reduce incident detection. For comparisons, use `--v12` for [0.12](attribution.md), `--v11` for [0.11](occlusion.md), `--v10` for [0.10](encounter.md), `--v09` for [0.9](visibility.md) or `--legacy-pairs` for [0.8](participants.md). These compatibility flags require fixed-camera guarded with participants and social cues enabled. Use `--no-participants` to disable the participant pipeline. The new policy can issue an anonymous `localized_motion` alert. Rejected candidates in `visibility_rejections` are diagnostic only.
 
+### Temporal evidence and confirmation
+
+For local files, `--fast` limits width to 1280 pixels and overlaps decoding, detection and depth estimation. Omit it for live streams.
+
+Use [temporal scoring](temporal.md) with `--temporal` for experimental fixed-camera pair detection. Add `--confirm-pair` to require repeated reports of the same two IDs. This removes anonymous and transient warnings and reduces recall. The optional `closing_pair` field is for inspection only. It never triggers a collision notification.
+
 ### Experimental recovery
 
 Use `opensight guard --source cctv.mp4 --recovery --jsonl runs/recovery.jsonl` to add the [0.14 recovery models](recovery.md). Default guarded behavior stays at 0.13. This option requires the current fixed-camera guarded policy. On the held-out event files the option increased both early warnings and alerts in the opening seconds. Use `--require-pair` to suppress anonymous collision notifications. A pair can still be wrong. Combining recovery with `--roundabout` forces the scene classification and allows the recovery rules to add events after the strict check. The benchmark used automatic classification.

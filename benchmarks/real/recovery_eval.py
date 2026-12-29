@@ -10,6 +10,7 @@ import cv2
 from opensight.alerts import COLLISION
 from opensight.bev_3d import MetricDepth
 from opensight.metric import MetricSession
+from opensight.reader import FileReader
 from opensight.realtime import WorldDetector
 
 from .pair_report import rows
@@ -27,35 +28,35 @@ def plan(group):
     return rows(ROOT / (group + ".csv"))
 
 
-def replay(path, item, group, det, depth, baseline):
+def replay(path, item, group, det, depth, baseline, temporal=False, fast=False):
     if hashlib.sha256(path.read_bytes()).hexdigest() != item["sha256"]:
         raise ValueError(path)
     cap = cv2.VideoCapture(str(path))
-    opts = {"recovery": not baseline}
-    session = MetricSession(cap.get(5), det, depth, **opts)
+    opts = {"temporal": True} if temporal else {"recovery": not baseline}
+    session = MetricSession(cap.get(5), det, depth, parallel_depth=fast, **opts)
     start = float(item.get("start") or 0)
     end = float(item.get("end") or 0)
     incident = group in ("holdout", "check")
     n = late = 0
     times = []
+    reader = FileReader(cap, width=1280 if incident else 0, prefetch=fast)
     try:
         begin = time.perf_counter_ns()
         while True:
             t = time.perf_counter_ns()
-            ok, image = cap.read()
+            ts, image = reader.read()
+            ok = image is not None
             if not ok:
                 break
-            ts = cap.get(0) / 1000
             if incident and ts > end + 0.5 or group in ("controls", "openings") and ts >= 3:
                 break
-            if incident and image.shape[1] > 1280:
-                image = cv2.resize(image, (1280, round(image.shape[0] * 1280 / image.shape[1])))
             report = session.step(image, ts)[0]
             for a in report["alerts"]:
                 if a["kind"] == COLLISION:
                     times.append((ts, a["source"] == "image_pair", a.get("recovered", False)))
             n += 1
             late += int((time.perf_counter_ns() - t) * 60 > 10**9)
+        reader.close()
         elapsed = time.perf_counter_ns() - begin
         if (
             not n
@@ -68,6 +69,7 @@ def replay(path, item, group, det, depth, baseline):
         ):
             raise ValueError(path)
     finally:
+        reader.close()
         session.close()
         cap.release()
     return (
@@ -97,7 +99,12 @@ if __name__ == "__main__":
     )
     p.add_argument("folder", type=Path)
     p.add_argument("output", type=Path)
-    p.add_argument("--v13", action="store_true")
+    policy = p.add_mutually_exclusive_group()
+    policy.add_argument("--v13", action="store_true")
+    policy.add_argument("--temporal", action="store_true")
+    p.add_argument(
+        "--fast", action="store_true", help="Prefetch one frame and overlap depth with detection"
+    )
     p.add_argument("--timing", action="store_true")
     p.add_argument("--index", type=int, default=0)
     p.add_argument("--count", type=int, default=1)
@@ -109,7 +116,9 @@ if __name__ == "__main__":
     depth = MetricDepth()
     with a.output.open("w") as stream:
         for i, item in enumerate(plan(a.group)[a.index :: a.count]):
-            row, elapsed, late = replay(a.folder / item["name"], item, a.group, det, depth, a.v13)
+            row, elapsed, late = replay(
+                a.folder / item["name"], item, a.group, det, depth, a.v13, a.temporal, a.fast
+            )
             if a.timing:
                 row.update(elapsed_ns=elapsed, late=late, fps=row["frames"] * 1e9 / elapsed)
             if not i:
