@@ -22,7 +22,7 @@ from .small_eval import overlap
 ROOT = Path(__file__).parent / "v15"
 
 
-def camera(folder, det, depth, policy, first=1):
+def camera(folder, det, depth, policy, first=1, *, observe=None):
     hd = folder.suffix == ".mp4"
     fps, n = (15, 480) if hd else (25, 125)
     truth = defaultdict(dict)
@@ -73,6 +73,8 @@ def camera(folder, det, depth, policy, first=1):
                 for i, j in combinations(gt, 2)
                 if overlap(gt[i], [gt[j]]) or overlap(gt[j], [gt[i]])
             ]
+            if observe is not None:
+                observe(k, gt, ids, pairs)
             switches = sum(
                 i in last and k - last[i][0] <= 0.5 * fps and last[i][1] != v
                 for i, v in ids.items()
@@ -103,6 +105,7 @@ def incident(root, row, det, depth, policy, group):
     cap = cv2.VideoCapture(str(p))
     session = MetricSession(cap.get(5), det, depth, **policy)
     alarms = []
+    candidates = []
     n = 0
     anchor = None
     boxes = {}
@@ -119,6 +122,8 @@ def incident(root, row, det, depth, policy, group):
             if group == "holdout" and im.shape[1] > 1280:
                 im = cv2.resize(im, (1280, round(im.shape[0] * 1280 / im.shape[1])))
             report = session.step(im, ts)[0]
+            if candidate := report.get("junction_candidate"):
+                candidates.append([ts, candidate["image_ids"]])
             if row.get("ax") and n == int(row["frame"]):
                 anchor = ts
                 boxes = {r["id"]: r["box"] for r in report["image_tracks"]}
@@ -149,6 +154,7 @@ def incident(root, row, det, depth, policy, group):
             "anchor": anchor,
             "boxes": json.dumps(boxes),
             "alarms": json.dumps(alarms),
+            **({"candidates": json.dumps(candidates)} if policy.get("junction") else {}),
         }
     finally:
         session.close()
@@ -173,7 +179,9 @@ if __name__ == "__main__":
     p.add_argument("group", choices=["hd", "ua", "fresh", "rear", "holdout", "openings", "normal"])
     p.add_argument("folder", type=Path)
     p.add_argument("output", type=Path)
-    p.add_argument("--version", choices=["v14", "v15", "v16", "v17", "sensitive"], required=True)
+    p.add_argument(
+        "--version", choices=["v14", "v15", "v16", "v17", "v18", "sensitive"], required=True
+    )
     p.add_argument("--index", type=int, default=0)
     p.add_argument("--count", type=int, default=1)
     a = p.parse_args()
@@ -186,9 +194,13 @@ if __name__ == "__main__":
         {"advance": True, "roundabout": True}
         if a.version == "sensitive"
         else {
-            {"v14": "recovery", "v15": "temporal", "v16": "advance", "v17": "selective"}[
-                a.version
-            ]: True
+            {
+                "v14": "recovery",
+                "v15": "temporal",
+                "v16": "advance",
+                "v17": "selective",
+                "v18": "junction",
+            }[a.version]: True
         }
     )
     work = jobs(a.group, a.folder)[a.index :: a.count]

@@ -57,12 +57,15 @@ class MetricSession:
         temporal=False,
         advance=False,
         selective=False,
+        junction=False,
     ):
-        if selective and (advance or roundabout or temporal):
+        if junction and selective:
+            raise ValueError("Choose junction or selective")
+        if (junction or selective) and (advance or roundabout or temporal):
             raise ValueError("Selective has its own scene policy")
         if advance and temporal:
             raise ValueError("Choose either advance or temporal")
-        if (selective or advance or temporal) and (
+        if (junction or selective or advance or temporal) and (
             recovery
             or not circulation
             or not attribution
@@ -142,8 +145,13 @@ class MetricSession:
             raise ValueError("Roundabout mode requires the current fixed-camera guard")
         self.recovery = None
         self.closing = None
-        if advance or selective:
-            if selective:
+        if advance or selective or junction:
+            if junction:
+                from .junction import Junction
+
+                self.recovery = Junction()
+                self.participants.tracks.resolve_overlap = True
+            elif selective:
                 from .selective import Selective
 
                 self.recovery = Selective()

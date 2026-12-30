@@ -1,0 +1,125 @@
+"""Evaluate frozen fixed-camera policies on unseen CCTV sources or separate OTA shards."""
+
+import argparse
+import csv
+import hashlib
+import json
+from pathlib import Path
+
+import cv2
+from opensight.alerts import COLLISION
+from opensight.bev_3d import MetricDepth
+from opensight.metric import MetricSession
+from opensight.realtime import WorldDetector
+
+from .accident_data import selection
+from .occlusion_eval import Trace
+from .pair_eval import replay
+from .pair_report import rows
+from .selective_eval import ROOT as PREVIOUS
+from .selective_eval import carmel
+
+ROOT = PREVIOUS.parent / "v18"
+
+
+def windows(folder, item, det, depth, policy):
+    s = MetricSession(10, det, depth, **policy)
+    events = []
+    candidates = []
+    n = 0
+    try:
+        for ms, im in carmel(folder / item["name"], item):
+            r = s.step(im, ms / 1000)[0]
+            if candidate := r.get("junction_candidate"):
+                candidates.append([ms, candidate["image_ids"]])
+            for a in r["alerts"]:
+                if a["kind"] == COLLISION:
+                    events.append([ms, a.get("image_ids", ()), a.get("bridged_ids", ())])
+            n += 1
+    finally:
+        s.close()
+    return {
+        "name": item["name"],
+        "frames": n,
+        **(
+            {"candidates": json.dumps(candidates, separators=(",", ":"))}
+            if policy.get("junction")
+            else {}
+        ),
+        "last_ms": ms,
+        "alerts": json.dumps(events, separators=(",", ":")),
+    }
+
+
+def run(args):
+    policy = {args.policy: True}
+    if args.group == "crash":
+        selection(args.metadata)
+        labels = {Path(r["path"]).name: r for r in rows(args.metadata / "metadata-real.csv")}
+        marks = {r["clip"]: r for r in rows(ROOT / "anchors.csv")}
+        plan = rows(ROOT / "manifest.csv")
+    else:
+        plan = rows((PREVIOUS if args.group == "old" else ROOT) / "carmel.csv")
+    cv2.setNumThreads(1)
+    det = WorldDetector(threads=2)
+    depth = MetricDepth()
+    with args.output.open("w") as f:
+        for i, r in enumerate(plan[args.index :: args.count]):
+            path = args.folder / r["name"]
+            if args.group == "crash":
+                if hashlib.sha256(path.read_bytes()).hexdigest() != r["sha256"]:
+                    raise ValueError(path)
+                label = labels[path.name]
+                control = r["type"] == "single"
+                if label["type"] != r["type"] or control and float(label["accident_time"]) < 4:
+                    raise ValueError(path)
+                mark = marks.get(path.stem)
+                trace = Trace(mark)
+                result = replay(
+                    path,
+                    det,
+                    depth,
+                    None if control else label,
+                    control,
+                    mark,
+                    visibility=True,
+                    final=True,
+                    protect_pairs=True,
+                    joint=True,
+                    view_aware=True,
+                    bridge=True,
+                    attribution=True,
+                    circulation=True,
+                    control_duration=2,
+                    observe=trace,
+                    **policy,
+                )
+                row = {
+                    "clip": path.stem,
+                    "layout": label["scene_layout"],
+                    **result,
+                    **trace.audit(result, label),
+                }
+            else:
+                row = windows(args.folder, r, det, depth, policy)
+            if not i:
+                writer = csv.DictWriter(f, fieldnames=list(row), lineterminator="\n")
+                writer.writeheader()
+            writer.writerow(row)
+            f.flush()
+            print(path.name, row["frames"], flush=True)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("group", choices=("old", "new", "crash"))
+    p.add_argument("folder", type=Path)
+    p.add_argument("output", type=Path)
+    p.add_argument("--policy", choices=("selective", "junction"), required=True)
+    p.add_argument("--metadata", type=Path)
+    p.add_argument("--index", type=int, default=0)
+    p.add_argument("--count", type=int, default=1)
+    args = p.parse_args()
+    if not 0 <= args.index < args.count or args.group == "crash" and not args.metadata:
+        p.error("Check shard or metadata")
+    run(args)

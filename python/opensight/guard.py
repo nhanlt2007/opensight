@@ -152,6 +152,11 @@ def main(argv=None):
         help="Experimental fixed-camera event recovery (more false alarms)",
     )
     g.add_argument(
+        "--junction",
+        action="store_true",
+        help="Experimental fixed-camera guard with crossing and occlusion checks",
+    )
+    g.add_argument(
         "--selective",
         action="store_true",
         help="Experimental fixed-camera guard with a separate distant-traffic filter",
@@ -198,8 +203,14 @@ def main(argv=None):
     ):
         flag = "--confirm-pair" if a.confirm_pair else "--require-pair"
         p.error(f"{flag} requires fixed-camera guarded with social and participants enabled")
-    if (a.selective or a.advance or a.temporal or a.recovery or a.v12 or a.roundabout) and (
-        (a.selective and (a.advance or a.roundabout or a.temporal or a.recovery or a.v12))
+    if (
+        a.junction or a.selective or a.advance or a.temporal or a.recovery or a.v12 or a.roundabout
+    ) and (
+        (a.junction and a.selective)
+        or (
+            (a.junction or a.selective)
+            and (a.advance or a.roundabout or a.temporal or a.recovery or a.v12)
+        )
         or (a.advance and (a.temporal or a.recovery or a.v12))
         or (a.temporal and (a.recovery or a.v12))
         or (a.recovery and a.v12)
@@ -215,7 +226,7 @@ def main(argv=None):
         or a.policy != "guarded"
     ):
         p.error(
-            "Select --v12 or --roundabout or --recovery or --temporal or --advance or --selective with fixed-camera guarded and no other compatibility flags"
+            "Select --v12 or --roundabout or --recovery or --temporal or --advance or --selective or --junction with fixed-camera guarded and no other compatibility flags"
         )
     if a.v11 and (
         a.v10
@@ -300,6 +311,7 @@ def main(argv=None):
             temporal=a.temporal,
             advance=a.advance,
             selective=a.selective,
+            junction=a.junction,
             roundabout=a.roundabout,
             parallel_depth=a.parallel_depth or a.fast,
         )

@@ -1,4 +1,4 @@
-# OpenSight · v0.17.0
+# OpenSight · v0.18.0
 
 ![Real highway video with radar, estimated ground velocities and two-second forecasts](assets/demo_preview.gif)
 
@@ -12,24 +12,27 @@ The GIF uses **review** on ordinary UA-DETRAC highway traffic. A red candidate i
 
 [Tiếng Việt](docs/vi.md) · [Benchmarks and failures](benchmarks/RESULTS.md) · [Guard](docs/guard.md) · [Rust API](docs/core.md) · [Security](SECURITY.md)
 
-## What changed in 0.17.0
+## What changed in 0.18.0
 
-[Selective](docs/selective.md) is an optional fixed-camera guard. It scores approaching vehicles separately from circulating traffic and rejects closely competing pairs. Try `opensight guard --source traffic.mp4 --selective --fast --jsonl runs/selective.jsonl`. The default policy is unchanged.
+[Junction](docs/junction.md) adds a crossing check, revisits ambiguous assignments between overlapping vehicles and requires stronger evidence before issuing a roundabout alert. It is opt-in. The default guard and Rust API are unchanged.
 
-**The new policy still produces frequent false alarms on some cameras.** The 51 roundabout recordings and the TAD highway recordings informed threshold selection. An early hit is any warning in the 1.5 seconds before onset, including near misses.
+```sh
+opensight guard --source traffic.mp4 --junction --fast --jsonl runs/junction.jsonl
+```
 
-| Development or regression measure | 0.16 Advance | 0.17 Selective |
+**Fewer alerts came at a high cost.** On new time windows at three previously seen sites, the fraction of flagged controls fell below 5%. The previous Carmel controls were still above target at 4/72. Early recall fell sharply on roundabout development footage. Performance on unfamiliar cameras remains unproven.
+
+| Fixed-camera measure | 0.17 Selective | 0.18 Junction |
 |---|---:|---:|
-| Early roundabout warning | 17/51 | 33/51 |
-| Early with the marked vehicle pair | 4/19 | 5/19 |
-| Normal TAD highway files flagged | 23/127 | 6/127 |
-| HWID12 rear-end pair identified | 3/9 | 4/9 |
-| ACCIDENT rear pair and location | 1/7 | 2/7 |
-| ACCIDENT side pair and location | 11/24 | 7/24 |
+| New Carmel control windows flagged | 32/72 | 2/72 |
+| New CCTV side impacts localized before impact | 2/24 | 3/24 |
+| New side impacts with correct pair and location | 2/14 | 2/14 |
+| New two-second control openings flagged | 0/80 | 0/80 |
+| Previous side impacts localized | 8/32 | 15/32 |
+| Previous side impacts with correct pair and location | 7/24 | 11/24 |
+| Early roundabout warnings on development footage | 33/51 | 4/51 |
 
-On Carmel footage without a labeled anomaly, flagged windows increased from 31/72 to **35/72**. The camera counts were 1/24 at Monon, 15/24 at Rangeline and 116th and 19/24 at Rangeline and Medical. The Rangeline sites overlap earlier camera locations. On the separate Seattle camera, flags fell from 29/275 to 1/275. Seattle labels describe traffic density only. Among 80 additional accident-labelled TAD files, 15 triggered a warning, down from 19. Only one of seven exploratory vehicle pairs matched. These file labels cannot measure early crash recall.
-
-On Apple M5 Pro, `--selective --fast` processed 11,558 frames at **95.34012677677724 pooled FPS** from decoding through report generation. 30/51 files exceeded 60 FPS. Rendering and output were excluded. [Methods, failures and raw results](benchmarks/RESULTS.md).
+The warning window is the 1.5 seconds before onset. Roundabout events include near misses. The additional `junction_candidate` records are for inspection. They do not count as warnings. On Apple M5 Pro, `--junction --fast` processed 11,558 frames at **80.53477737631735 pooled FPS** from decoding through report generation. 23/51 recordings exceeded 60 FPS. Rendering and file output were excluded. [Methods, failures and per-video results](benchmarks/RESULTS.md).
 
 **Research only.** The system misses collisions and may assign the wrong vehicles. Do not use it to make driving decisions.
 
@@ -38,7 +41,7 @@ On Apple M5 Pro, `--selective --fast` processed 11,558 frames at **95.3401267767
 Use a fresh Python 3.12 or 3.13 virtual environment with stable Rust and a native linker. One-time preparation downloads and verifies the upstream checkpoints, then exports two CPU graphs.
 
 ```sh
-git clone --branch v0.17.0 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.18.0 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m venv .venv
 source .venv/bin/activate
@@ -152,7 +155,7 @@ The optional `--encoder` extracts patch features for each real crop. Rust uses c
 
 ## Roadmap
 
-1. Reduce persistent alarms at dense roundabouts and recover missed side impacts. Validate on new sites with human-verified onset and pair labels.
+1. Recover early roundabout warnings and short-history side impacts. Validate both recall and false alarms at previously unseen sites.
 2. Have independent annotators track both participants over time and label braking onset and occlusion.
 3. Validate range against surveyed camera geometry and measure tail latency on additional CPUs.
 
@@ -172,6 +175,7 @@ python -m benchmarks.real.junction_report
 python -m benchmarks.real.recovery_report
 python -m benchmarks.real.temporal_report
 python -m benchmarks.real.selective_report
+python -m benchmarks.real.junction_audit
 python -m benchmarks.real.advance_report
 cargo clippy --locked --all-targets -- -D warnings
 python benchmarks/motion.py

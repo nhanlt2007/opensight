@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "opensight"
-version = "0.17.0"
+version = "0.18.0"
 description = "Self-supervised open-world vision and conformal trajectory prediction with Rust"
 readme = "README.md"
 requires-python = ">=3.10"

@@ -1,11 +1,11 @@
-# OpenSight 0.17.0
+# OpenSight 0.18.0
 
 [Trang chính](../README.md) · [Số đo](../benchmarks/RESULTS.md) · [Guard](guard.md)
 
 Trong môi trường ảo Python 3.12 hoặc 3.13 có Rust stable, chạy lần lượt các lệnh sau.
 
 ```sh
-git clone --branch v0.17.0 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.18.0 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m pip install "maturin>=1.10,<2"
 python -m pip install -e ".[realtime,vision,test,evaluation]" --no-build-isolation
@@ -19,32 +19,33 @@ Hai lệnh chuẩn bị tải trọng số và xuất ONNX trên máy. Demo ghi 
 
 Dùng `--source 0 --show` cho webcam, `--source env:CAMERA_URL` cho luồng RTSP đã được phép truy cập. Chế độ `--dashcam` chỉ ước lượng chuyển động tương đối với camera. Tùy chọn `--bell` phát tín hiệu chuông nếu terminal hỗ trợ. Cần khai báo hướng đi hợp lệ để kiểm tra đi ngược chiều. Không bật webhook ngoài hệ thống khi chưa xác định nơi nhận dữ liệu.
 
-## Kết quả v0.17.0
+## Kết quả v0.18.0
 
-Dùng `--selective` cho camera cố định để kiểm tra cặp xe áp sát, xe phía trước gần đứng yên và tình huống che khuất ngắn. Khi hai cặp xe có điểm gần bằng nhau và chung xe hoặc cùng vùng va chạm, bộ lọc có thể bỏ qua cả hai. Chế độ mặc định không thay đổi.
+Dùng `--junction` cho camera cố định để kiểm tra va chạm ngang và ghép lại hai xe có khung hình chồng lấn. Ở vòng xoay, bộ lọc đòi hỏi thêm bằng chứng hai xe áp sát trước khi phát cảnh báo. Chế độ mặc định và API Rust giữ nguyên.
 
 ```sh
-opensight guard --source traffic.mp4 --selective --fast --jsonl runs/selective.jsonl
-python -m benchmarks.real.selective_report
+opensight guard --source traffic.mp4 --junction --fast --jsonl runs/junction.jsonl
+python -m benchmarks.real.junction_audit
 ```
 
-| Chỉ số | Advance 0.16 | Selective 0.17 |
+| Chỉ số | Selective 0.17 | Junction 0.18 |
 |---|---:|---:|
-| Cảnh báo trong 1,5 giây trước sự kiện vòng xoay | 17/51 | 33/51 |
-| Cảnh báo sớm đúng cặp xe vòng xoay | 4/19 | 5/19 |
-| Video TAD bình thường bị báo sai | 23/127 | 6/127 |
-| Đúng cặp xe đâm sau trên HWID12 | 3/9 | 4/9 |
-| Đúng cặp và vị trí đâm sau trên ACCIDENT | 1/7 | 2/7 |
-| Đúng cặp và vị trí va chạm ngang trên ACCIDENT | 11/24 | 7/24 |
+| Đoạn đối chứng Carmel mới bị cảnh báo | 32/72 | 2/72 |
+| Vụ va chạm ngang mới được định vị trước va chạm | 2/24 | 3/24 |
+| Đúng cả cặp xe và vị trí trên các vụ mới có đánh dấu | 2/14 | 2/14 |
+| Đoạn mở đầu đối chứng bị cảnh báo | 0/80 | 0/80 |
+| Định vị va chạm ngang trên bộ cũ | 8/32 | 15/32 |
+| Đúng cặp xe và vị trí va chạm ngang trên bộ cũ | 7/24 | 11/24 |
+| Cảnh báo sớm trên bộ vòng xoay đã dùng để phát triển | 33/51 | 4/51 |
+| Video TAD bình thường bị cảnh báo | 6/127 | 6/127 |
+| Đúng cặp xe đâm sau trên HWID12 | 4/9 | 4/9 |
 
-**Chưa xác nhận được mức báo sai dưới 5% trên camera mới.** Các video vòng xoay và TAD trong bảng đã dùng để chọn ngưỡng. Vòng xoay có cả trường hợp suýt va chạm. Cảnh báo chỉ cần đến trước thời điểm bắt đầu sự kiện, kể cả khi chỉ sớm một phần giây. Có 15/51 vụ nhận cảnh báo sớm ít nhất một giây trong cửa sổ xét.
+**Chưa đạt đồng thời mục tiêu recall và báo sai.** Hai cảnh báo trên 72 đoạn Carmel tương ứng 1/24 ở Monon, 1/24 ở Rangeline và 116th, 0/24 ở Rangeline và Medical. Bộ Carmel cũ vẫn vượt 5% với 4/72 đoạn bị cảnh báo. Các đoạn mới nằm ở địa điểm đã biết. Chưa đủ bằng chứng để đảm bảo dưới 5% cho camera khác.
 
-Trong 72 đoạn Carmel không có nhãn bất thường, số đoạn bị cảnh báo tăng từ 31 lên 35. Kết quả theo camera là 1/24 ở Monon, 15/24 ở Rangeline và 116th, 19/24 ở Rangeline và Medical. Hai vị trí Rangeline từng xuất hiện trong dữ liệu cũ. Tại Seattle, 1/275 video có cảnh báo. Dữ liệu Seattle chỉ có nhãn mật độ giao thông nên không thể suy ra tỷ lệ báo sai.
+Một cảnh báo sớm phải nằm trong 1,5 giây trước sự kiện. Chỉ 5/24 vụ va chạm ngang mới có đủ 1,5 giây hình ảnh trước va chạm. Có 13 vụ không tạo được cặp xe đề xuất trong cửa sổ này. Mốc đánh dấu cặp xe do trợ lý ước lượng từ hình ảnh, chưa có người đánh giá độc lập. Trên video vòng xoay, nếu gộp cả ứng viên trong `junction_candidate` thì có 33/51 sự kiện trùng thời điểm. Chỉ 4/51 có cảnh báo thật trong `alerts`.
 
-Trong 80 video bổ sung có nhãn tai nạn của TAD, số video có cảnh báo thay đổi từ 19 sang 15. Cả hai phiên bản chỉ khớp 1/7 cặp xe được đánh dấu trước khi chấm điểm. Các mốc đánh dấu bằng hình ảnh chưa được người độc lập xác nhận. Theo dõi qua che khuất trên UA-DETRAC chưa cải thiện.
-
-Trên Apple M5 Pro, `--selective --fast` đạt 95.34012677677724 FPS gộp trên 11.558 khung hình từ giải mã đến tạo báo cáo, chưa tính dựng hình hay ghi tệp. Có 30/51 video vượt 60 FPS. Tùy chọn `--fast` chỉ dùng cho tệp cục bộ, giới hạn chiều rộng ở 1280 pixel.
+Trên Apple M5 Pro, `--junction --fast` đạt 80.53477737631735 FPS gộp trên 11.558 khung hình từ giải mã đến tạo báo cáo. Có 23/51 video vượt 60 FPS. Phép đo loại trừ dựng hình và ghi tệp. Chỉ dùng `--fast` với tệp cục bộ, chiều rộng tối đa 1280 pixel.
 
 **Chỉ dùng cho nghiên cứu.** Không dựa vào kết quả để quyết định lái xe.
 
-[Chi tiết từng video](../benchmarks/real/v17) · [Phương pháp và kết quả](../benchmarks/RESULTS.md)
+[Chi tiết từng video](../benchmarks/real/v18) · [Phương pháp và kết quả](../benchmarks/RESULTS.md)

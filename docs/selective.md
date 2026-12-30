@@ -1,6 +1,6 @@
 # Selective warnings for fixed cameras
 
-Use this experimental option to compare warnings on a local recording with [Advance](advance.md). Run both commands with the same source, resolution and clock. The [benchmark](../benchmarks/RESULTS.md) separates early warnings from vehicle identification.
+Use this experimental option to compare warnings on a local recording with [Advance](advance.md). Run both commands with the same source, resolution and clock. The [benchmark](../benchmarks/RESULTS-0.17.0.md) separates early warnings from vehicle identification.
 
 ```sh
 opensight guard --source traffic.mp4 --advance --fast --jsonl runs/advance.jsonl

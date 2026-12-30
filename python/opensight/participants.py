@@ -25,6 +25,7 @@ class ImageTracks:
     def __init__(self, recover=False):
         self.recover = recover
         self.direction_aware = False
+        self.resolve_overlap = False
         self.colors = {}
         self.reacquired = set()
         self.next_id = 1
@@ -94,6 +95,10 @@ class ImageTracks:
                 continue
             match[j] = k
             used.add(k)
+        if self.resolve_overlap and len(costs) > len(match):
+            from .junction import resolve_overlap
+
+            resolve_overlap(match, costs, seen, self.history)
         visible = {}
         for j, conf, sample in seen:
             k = match.get(j)
