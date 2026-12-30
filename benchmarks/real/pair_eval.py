@@ -38,6 +38,7 @@ def replay(
     advance=False,
     selective=False,
     junction=False,
+    anticipate=False,
     control_duration=6,
     observe=None,
 ):
@@ -65,6 +66,7 @@ def replay(
             advance=advance,
             selective=selective,
             junction=junction,
+            anticipate=anticipate,
         )
         if visibility and not legacy_pairs
         else MetricSession(fps, detector, depth, legacy_pairs=True)

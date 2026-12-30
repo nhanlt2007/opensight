@@ -165,13 +165,13 @@ def extra():
             print(version, name, r["frames"], len(events))
 
 
-def episodes(group):
+def episodes(group, folder=ROOT, runs=RUNS):
     ref = ROOT.parent / "v15/hd_v15.csv" if group == "hd" else OLD / "fresh_v17.csv"
     reference = {r["scene"]: r["sha256"] for r in rows(ref) if r["sha256"]}
-    data = rows(ROOT / f"episodes_{group}.csv")
-    assert len(data) == 2 * len(reference)
+    data = rows(folder / f"episodes_{group}.csv")
+    assert len(data) == len(runs) * len(reference)
     observed = {}
-    for version, _ in RUNS:
+    for version, _ in runs:
         tally = Counter()
         samples = {r["scene"]: r for r in data if r["version"] == version}
         assert samples.keys() == reference.keys()

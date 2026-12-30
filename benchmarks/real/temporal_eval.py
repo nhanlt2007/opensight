@@ -104,6 +104,7 @@ def incident(root, row, det, depth, policy, group):
         raise ValueError(p)
     cap = cv2.VideoCapture(str(p))
     session = MetricSession(cap.get(5), det, depth, **policy)
+    verified = []
     alarms = []
     candidates = []
     n = 0
@@ -129,6 +130,8 @@ def incident(root, row, det, depth, policy, group):
                 boxes = {r["id"]: r["box"] for r in report["image_tracks"]}
             for a in report["alerts"]:
                 if a["kind"] == COLLISION:
+                    if a.get("alert_grade") == "verified":
+                        verified.append(ts)
                     alarms.append(
                         [
                             ts,
@@ -153,6 +156,7 @@ def incident(root, row, det, depth, policy, group):
             "end": end,
             "anchor": anchor,
             "boxes": json.dumps(boxes),
+            **({"verified": json.dumps(verified)} if policy.get("anticipate") else {}),
             "alarms": json.dumps(alarms),
             **({"candidates": json.dumps(candidates)} if policy.get("junction") else {}),
         }
@@ -180,7 +184,7 @@ if __name__ == "__main__":
     p.add_argument("folder", type=Path)
     p.add_argument("output", type=Path)
     p.add_argument(
-        "--version", choices=["v14", "v15", "v16", "v17", "v18", "sensitive"], required=True
+        "--version", choices=["v14", "v15", "v16", "v17", "v18", "v19", "sensitive"], required=True
     )
     p.add_argument("--index", type=int, default=0)
     p.add_argument("--count", type=int, default=1)
@@ -200,6 +204,7 @@ if __name__ == "__main__":
                 "v16": "advance",
                 "v17": "selective",
                 "v18": "junction",
+                "v19": "anticipate",
             }[a.version]: True
         }
     )

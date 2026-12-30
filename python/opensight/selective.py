@@ -67,7 +67,11 @@ class Selective(Recovery):
             return others
         return super().step(ts, d, others, threshold)
 
+    def circulating_margin(self, v):
+        return rank(self.model, v) + 3.4
+
     def candidates(self, ts, d, rows, offset):
+        self.ambiguous = False
         current = {}
         proposals = []
         for p, v in rows:
@@ -93,7 +97,7 @@ class Selective(Recovery):
             if self.active:
                 if v[4] > 0.9 and max(v[1], v[53]) < 0.38:
                     continue
-                margin = rank(self.model, v) + 3.4
+                margin = self.circulating_margin(v)
             else:
                 crossing = (
                     key in self.upstream
@@ -159,5 +163,6 @@ class Selective(Recovery):
                 set(best["image_ids"]).intersection(q["image_ids"])
                 or dist(best["point"], q["point"]) < 0.065
             ):
+                self.ambiguous = True
                 return None, []
         return proposals[0], []

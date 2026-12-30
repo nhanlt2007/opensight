@@ -1,4 +1,5 @@
 #![deny(clippy::unwrap_used, clippy::expect_used)]
+mod forest;
 mod tracker;
 use pyo3::{exceptions::PyValueError, prelude::*};
 use tracker::{quantile, Engine, Output, Point, Risk, State, Tube};
@@ -206,6 +207,7 @@ impl ConformalTracker {
 }
 #[pymodule]
 fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<forest::Forest>()?;
     m.add_class::<ConformalTracker>()?;
     m.add_class::<Frame>()
 }

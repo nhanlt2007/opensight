@@ -31,7 +31,8 @@ class Episodes:
             self.open.setdefault(key, k)
 
 
-def run(folder, group, output):
+def run(folder, group, output, v19=False):
+    runs = (("anticipate", "v19"),) if v19 else (("selective", "v17"), ("junction", "v18"))
     cv2.setNumThreads(1)
     detector = WorldDetector(threads=2)
     depth = MetricDepth()
@@ -39,7 +40,7 @@ def run(folder, group, output):
         writer = csv.writer(f, lineterminator="\n")
         writer.writerow(["scene", "version", "frames", "sha256", "episodes"])
         for item in jobs(group, folder):
-            for policy, version in (("selective", "v17"), ("junction", "v18")):
+            for policy, version in runs:
                 visits = Episodes()
                 replay = list(
                     camera(
@@ -69,5 +70,6 @@ if __name__ == "__main__":
     parser.add_argument("group", choices=["fresh", "hd"])
     parser.add_argument("folder", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--v19", action="store_true")
     args = parser.parse_args()
-    run(args.folder, args.group, args.output)
+    run(args.folder, args.group, args.output, args.v19)

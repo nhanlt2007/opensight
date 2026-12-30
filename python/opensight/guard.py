@@ -152,6 +152,16 @@ def main(argv=None):
         help="Experimental fixed-camera event recovery (more false alarms)",
     )
     g.add_argument(
+        "--anticipate",
+        action="store_true",
+        help="Experimental fixed-camera early and verified pair warnings",
+    )
+    g.add_argument(
+        "--verified-only",
+        action="store_true",
+        help="Suppress early-grade warnings with --anticipate",
+    )
+    g.add_argument(
         "--junction",
         action="store_true",
         help="Experimental fixed-camera guard with crossing and occlusion checks",
@@ -203,12 +213,21 @@ def main(argv=None):
     ):
         flag = "--confirm-pair" if a.confirm_pair else "--require-pair"
         p.error(f"{flag} requires fixed-camera guarded with social and participants enabled")
+    if a.verified_only and not a.anticipate:
+        p.error("--verified-only requires --anticipate")
     if (
-        a.junction or a.selective or a.advance or a.temporal or a.recovery or a.v12 or a.roundabout
+        a.anticipate
+        or a.junction
+        or a.selective
+        or a.advance
+        or a.temporal
+        or a.recovery
+        or a.v12
+        or a.roundabout
     ) and (
-        (a.junction and a.selective)
+        (sum((a.junction, a.anticipate, a.selective)) > 1)
         or (
-            (a.junction or a.selective)
+            (a.anticipate or a.junction or a.selective)
             and (a.advance or a.roundabout or a.temporal or a.recovery or a.v12)
         )
         or (a.advance and (a.temporal or a.recovery or a.v12))
@@ -226,7 +245,7 @@ def main(argv=None):
         or a.policy != "guarded"
     ):
         p.error(
-            "Select --v12 or --roundabout or --recovery or --temporal or --advance or --selective or --junction with fixed-camera guarded and no other compatibility flags"
+            "Select --v12 or --roundabout or --recovery or --temporal or --advance or --selective or --junction or --anticipate with fixed-camera guarded and no other compatibility flags"
         )
     if a.v11 and (
         a.v10
@@ -312,6 +331,8 @@ def main(argv=None):
             advance=a.advance,
             selective=a.selective,
             junction=a.junction,
+            anticipate=a.anticipate,
+            verified_only=a.verified_only,
             roundabout=a.roundabout,
             parallel_depth=a.parallel_depth or a.fast,
         )

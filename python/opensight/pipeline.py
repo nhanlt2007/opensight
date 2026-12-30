@@ -21,6 +21,8 @@ class Keyframes:
         self.count = 0
         self.keyframes = 0
         self.boxes = []
+        self.recover_weak = False
+        self.weak = []
 
     def __call__(self, bgr):
         import cv2
@@ -32,10 +34,25 @@ class Keyframes:
             or gray.shape != self.previous.shape
         )
         if self.key:
-            self.boxes = self.detector(bgr)
+            self.weak = []
+            if (
+                self.recover_weak
+                and hasattr(self.detector, "_detect")
+                and hasattr(self.detector, "threshold")
+            ):
+                from .participants import VEHICLES
+
+                cutoff = self.detector.threshold
+                found = self.detector._detect(bgr, min(0.06, cutoff))
+                self.boxes = [x for x in found if x.score > cutoff]
+                self.weak = [x for x in found if x.score <= cutoff and x.label in VEHICLES][:16]
+            else:
+                self.boxes = self.detector(bgr)
             self.keyframes += 1
         elif self.boxes:
             self.boxes = propagate(self.previous, gray, self.boxes)
+        if not self.key and self.weak:
+            self.weak = propagate(self.previous, gray, self.weak)
         self.count += 1
         self.previous = gray
         return self.boxes

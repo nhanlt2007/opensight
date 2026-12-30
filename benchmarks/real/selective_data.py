@@ -144,14 +144,20 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("windows", type=Path)
     p.add_argument("--archives", type=Path)
-    p.add_argument("--v18", action="store_true", help="Use the separate 0.18 control windows")
+    versions = p.add_mutually_exclusive_group()
+    versions.add_argument("--v19", action="store_true", help="Use the separate 0.19 windows")
+    versions.add_argument(
+        "--v18", action="store_true", help="Use the separate 0.18 control windows"
+    )
     p.add_argument("--prior", nargs="+", type=Path)
     p.add_argument("--output", type=Path)
     args = p.parse_args()
     if not args.archives and not args.prior or args.prior and not args.output:
         p.error("Use --archives or supply both --prior and --output")
     cv2.setNumThreads(1)
-    if args.v18:
+    if args.v19:
+        ROOT = ROOT.parent / "v19"
+    elif args.v18:
         ROOT = ROOT.parent / "v18"
     if args.archives:
         prepare(args.archives, args.windows)

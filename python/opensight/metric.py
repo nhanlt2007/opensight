@@ -58,7 +58,12 @@ class MetricSession:
         advance=False,
         selective=False,
         junction=False,
+        anticipate=False,
+        verified_only=False,
     ):
+        if (anticipate and junction) or (verified_only and not anticipate):
+            raise ValueError("Choose anticipate alone for graded warnings")
+        junction = junction or anticipate
         if junction and selective:
             raise ValueError("Choose junction or selective")
         if (junction or selective) and (advance or roundabout or temporal):
@@ -146,7 +151,13 @@ class MetricSession:
         self.recovery = None
         self.closing = None
         if advance or selective or junction:
-            if junction:
+            if anticipate:
+                from .anticipation import Anticipate
+
+                self.recovery = Anticipate(verified_only)
+                self.flow.recover_weak = True
+                self.participants.tracks.resolve_overlap = True
+            elif junction:
                 from .junction import Junction
 
                 self.recovery = Junction()
@@ -305,6 +316,7 @@ class MetricSession:
             ]
         details = {}
         if self.participants:
+            self.participants.weak = self.flow.weak
             details, event = self.participants.step(
                 ts,
                 image,

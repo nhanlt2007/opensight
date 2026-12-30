@@ -28,6 +28,7 @@ def evaluate(path, item, det, depth, options):
     reader = FileReader(cap, width=1280, prefetch=True)
     session = MetricSession(cap.get(5), det, depth, parallel_depth=True, **options)
     n = 0
+    verified = []
     events = []
     confirmed = []
     gate = PairConfirmation()
@@ -39,6 +40,8 @@ def evaluate(path, item, det, depth, options):
             report = session.step(im, ts)[0]
             for a in report["alerts"]:
                 if a["kind"] == COLLISION:
+                    if a.get("alert_grade") == "verified":
+                        verified.append(n)
                     events.append([n, ts, a["source"], list(a.get("image_ids", ())), a["point"]])
             gate.apply(report)
             if any(a["kind"] == COLLISION for a in report["alerts"]):
@@ -53,6 +56,7 @@ def evaluate(path, item, det, depth, options):
     return {
         "name": path.name,
         "frames": n,
+        **({"verified": json.dumps(verified)} if options.get("anticipate") else {}),
         "events": json.dumps(events, separators=(",", ":")),
         "confirmed": json.dumps(confirmed),
     }
@@ -62,7 +66,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("folder", type=Path)
     p.add_argument("output", type=Path)
-    p.add_argument("--version", choices=["v15", "v16", "v17", "v18"], required=True)
+    p.add_argument("--version", choices=["v15", "v16", "v17", "v18", "v19"], required=True)
     plan = p.add_mutually_exclusive_group()
     plan.add_argument("--extra", action="store_true")
     plan.add_argument("--external", action="store_true")
@@ -75,13 +79,20 @@ if __name__ == "__main__":
     det = WorldDetector(threads=2)
     depth = MetricDepth()
     options = {
-        {"v15": "temporal", "v16": "advance", "v17": "selective", "v18": "junction"}[
-            a.version
-        ]: True
+        {
+            "v15": "temporal",
+            "v16": "advance",
+            "v17": "selective",
+            "v18": "junction",
+            "v19": "anticipate",
+        }[a.version]: True
     }
     with a.output.open("w") as f:
         w = csv.DictWriter(
-            f, fieldnames=["name", "frames", "events", "confirmed"], lineterminator="\n"
+            f,
+            fieldnames=["name", "frames", "events", "confirmed"]
+            + (["verified"] if a.version == "v19" else []),
+            lineterminator="\n",
         )
         w.writeheader()
         manifest = ROOT.parent / "v17/extra.csv" if a.extra else ROOT / "tad.csv"

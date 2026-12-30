@@ -360,6 +360,7 @@ class Participants:
         from .occlusion import Bridge
         from .visibility import Detail, PartialDetail
 
+        self.weak = []
         self.bridge = Bridge() if bridge else None
         self.joint = joint
         self.enhanced = enhanced
@@ -389,6 +390,10 @@ class Participants:
         projected = (
             self.bridge.extend(ts, gray, self.tracks, visible, rows) if self.bridge else set()
         )
+        if self.weak:
+            from .anticipation import reconnect
+
+            projected.update(reconnect(ts, self.weak, gray.shape, self.tracks, visible, rows))
         metric = {index: k for k, index in live.items()}
         tracks = [
             {"id": k, "box": rows[j][2:], "metric_id": metric.get(j), "focused": j >= len(boxes)}

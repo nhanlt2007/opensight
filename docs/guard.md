@@ -23,6 +23,8 @@ The default **guarded** policy [recovers short gaps with pixel motion](occlusion
 
 ### Crossing and overlap checks
 
+[Anticipate](anticipation.md) is an opt-in alternative for fixed cameras. Use `--anticipate` for both grades or add `--verified-only` to suppress the early grade. The more sensitive setting flagged 25 of 72 new control windows in Carmel. The stricter setting missed 47 of 51 development events before onset. See [measurements](../benchmarks/RESULTS.md).
+
 Use the [Junction policy](junction.md) to test crossing vehicles on a fixed camera. It rechecks ambiguous tracking assignments and requires stronger evidence in circulating traffic. This substantially reduces early roundabout warnings. Only entries in `alerts` trigger notifications. `junction_candidate` is a diagnostic record.
 
 ```sh
