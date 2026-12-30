@@ -21,6 +21,14 @@ opensight guard --source cctv.mp4 --policy review --jsonl review.jsonl
 
 The default **guarded** policy [recovers short gaps with pixel motion](occlusion.md) and checks [pair history and local motion](attribution.md). Use `--parallel-depth` to overlap depth prediction and keyframe detection on a multicore CPU. Both jobs finish before the current frame advances. Use `--require-pair` to suppress collision notifications without two visual IDs. This option reduces recall. The [roundabout check](circulation.md) requires repeated evidence from the same two vehicles when the camera looks like a circulating junction. Use `--roundabout` to force this stricter mode. It can substantially reduce incident detection. For comparisons, use `--v12` for [0.12](attribution.md), `--v11` for [0.11](occlusion.md), `--v10` for [0.10](encounter.md), `--v09` for [0.9](visibility.md) or `--legacy-pairs` for [0.8](participants.md). These compatibility flags require fixed-camera guarded with participants and social cues enabled. Use `--no-participants` to disable the participant pipeline. The new policy can issue an anonymous `localized_motion` alert. Rejected candidates in `visibility_rejections` are diagnostic only.
 
+### Selective pair warnings
+
+Use [Selective](selective.md) for an experimental comparison on a fixed camera. It applies a separate approach test outside circulating views and can suppress genuine crossing conflicts. It keeps the default policy unchanged. Read the [observed tradeoffs](../benchmarks/RESULTS.md) before interpreting notifications.
+
+```sh
+opensight guard --source traffic.mp4 --selective --fast --jsonl runs/selective.jsonl
+```
+
 ### Temporal evidence and confirmation
 
 For local files, `--fast` limits width to 1280 pixels and overlaps decoding, detection and depth estimation. Omit it for live streams.

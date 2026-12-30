@@ -59,7 +59,7 @@ def extract(path, item, det, depth):
     return features
 
 
-def fit(cache, out):
+def fit(cache, out, selective=False):
     from sklearn.ensemble import HistGradientBoostingClassifier
 
     samples = [
@@ -71,10 +71,13 @@ def fit(cache, out):
     cols = [i for i in range(55) if not 36 <= i <= 40]
     X = a[:, 2:][:, cols]
     w = np.where(a[:, 0] == 1, 0.28, 1.0)
+    if selective:
+        # Give complete negative clips more influence than pre-event context.
+        w[a[:, 0] == 0] *= 2
     w[y] = w[~y].sum() / y.sum()
     model = HistGradientBoostingClassifier(
-        max_iter=300,
-        max_leaf_nodes=25,
+        max_iter=700 if selective else 300,
+        max_leaf_nodes=37 if selective else 25,
         min_samples_leaf=12,
         l2_regularization=2.0,
         learning_rate=0.085,
@@ -118,6 +121,7 @@ if __name__ == "__main__":
     p.add_argument("cache", type=Path)
     p.add_argument("--media", type=Path, help="Folder of MP4 files for extraction")
     p.add_argument("--output", type=Path, help="Fit from extracted features and export model JSON")
+    p.add_argument("--selective", action="store_true", help="Fit the 0.17 ranker")
     p.add_argument("--count", type=int, default=1)
     p.add_argument("--index", type=int, default=0)
     a = p.parse_args()
@@ -134,4 +138,4 @@ if __name__ == "__main__":
             target.write_text(json.dumps(features))
             print(r["name"], len(features), flush=True)
     if a.output:
-        fit(a.cache, a.output)
+        fit(a.cache, a.output, a.selective)

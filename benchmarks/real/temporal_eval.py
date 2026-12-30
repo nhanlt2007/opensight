@@ -173,7 +173,7 @@ if __name__ == "__main__":
     p.add_argument("group", choices=["hd", "ua", "fresh", "rear", "holdout", "openings", "normal"])
     p.add_argument("folder", type=Path)
     p.add_argument("output", type=Path)
-    p.add_argument("--version", choices=["v14", "v15", "v16", "sensitive"], required=True)
+    p.add_argument("--version", choices=["v14", "v15", "v16", "v17", "sensitive"], required=True)
     p.add_argument("--index", type=int, default=0)
     p.add_argument("--count", type=int, default=1)
     a = p.parse_args()
@@ -185,7 +185,11 @@ if __name__ == "__main__":
     policy = (
         {"advance": True, "roundabout": True}
         if a.version == "sensitive"
-        else {{"v14": "recovery", "v15": "temporal", "v16": "advance"}[a.version]: True}
+        else {
+            {"v14": "recovery", "v15": "temporal", "v16": "advance", "v17": "selective"}[
+                a.version
+            ]: True
+        }
     )
     work = jobs(a.group, a.folder)[a.index :: a.count]
     if not work:

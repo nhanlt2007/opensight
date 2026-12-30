@@ -1,6 +1,6 @@
 # Earlier warnings on a fixed camera
 
-Use the default guard, the 0.15 temporal option and the new option on the same recording to compare them. The [benchmark](../benchmarks/RESULTS.md) separates notification frequency, event timing and pair identity. The default and Rust API are unchanged.
+Use the default guard, the 0.15 temporal option and the new option on the same recording to compare them. The [benchmark](../benchmarks/RESULTS-0.16.0.md) separates notification frequency, event timing and pair identity. The default and Rust API are unchanged.
 
 ```sh
 opensight guard --source traffic.mp4 --advance --fast --jsonl runs/advance.jsonl
@@ -25,7 +25,7 @@ On evaluation frames, `advance` and `advance_roundabout` identify the enabled op
 
 The training program reads 62 prior Roundabout-TAU category C clips up to the annotated start, 66 full normal files and 34 three-second openings from categories B and D. It assigns a **weak positive** to every eligible pair in the 1.5 seconds before onset. Some pairs are bystanders. Normal clips and openings contribute negative examples, as do earlier samples from event clips at lower weight. Absolute image position, camera shift, activity and track count are omitted from the 50 fitted features. Eligibility still checks camera shift.
 
-Install the repository with its realtime dependencies. Place the original MP4s under `data/training` by basename. See [the manifest selection](../train/train_advance.py) and [source links](../benchmarks/RESULTS.md). Run from the checkout root with a fresh cache directory.
+Install the repository with its realtime dependencies. Place the original MP4s under `data/training` by basename. See [the manifest selection](../train/train_advance.py) and [source links](../benchmarks/RESULTS-0.16.0.md). Run from the checkout root with a fresh cache directory.
 
 ```sh
 python -m pip install scikit-learn==1.10.0

@@ -77,7 +77,7 @@ def misses(version, folder):
     print("onset breakdown", version, dict(totals))
 
 
-def tad():
+def tad(runs=None):
     labels = rows(ROOT / "tad.csv")
     assert len(labels) == 143
     groups = {}
@@ -88,8 +88,8 @@ def tad():
     assert len({r["sha256"] for r in labels}) == 143
     print("TAD file labels, any collision notification anywhere in a recording")
     prior = None
-    for version in ("v15", "v16"):
-        data = indexed(ROOT / f"tad_{version}.csv")
+    for version, folder in runs or [("v15", ROOT), ("v16", ROOT)]:
+        data = indexed(folder / f"tad_{version}.csv")
         assert data.keys() == groups.keys()
         hits = Counter()
         confirmed = Counter()
@@ -101,7 +101,7 @@ def tad():
                 assert r["frames"] == prior[name]["frames"]
             assert frames > 0 and abs(frames - expected) <= 2
             events = json.loads(r["events"])
-            if version == "v16":
+            if version in ("v16", "v17"):
                 accepted = json.loads(r["confirmed"])
                 assert accepted == sorted(set(accepted))
                 assert set(accepted) <= {e[0] for e in events}
@@ -132,10 +132,10 @@ def tad():
         prior = data
 
 
-def fresh():
+def fresh(runs=None):
     baseline = rows(ROOT / "fresh_v15.csv")
-    for version in ("v15", "v16"):
-        data = rows(ROOT / f"fresh_{version}.csv")
+    for version, folder in runs or [("v15", ROOT), ("v16", ROOT)]:
+        data = rows(folder / f"fresh_{version}.csv")
         assert len(data) == 4875
         assert Counter(r["scene"] for r in data) == {r["scene"]: 125 for r in baseline}
         assert len({r["sha256"] for r in data if len(r["sha256"]) == 64}) == 39
@@ -156,11 +156,11 @@ def fresh():
         )
 
 
-def timed():
+def timed(folder=ROOT, runs=None):
     stats = {}
     split = indexed(ROOT.parent / "v14/strata.csv")
-    for version, base in [("v15", PRIOR), ("v16", ROOT), ("sensitive", ROOT)]:
-        data = indexed(ROOT / f"speed_{version}.csv")
+    for version, base in runs or [("v15", PRIOR), ("v16", ROOT), ("sensitive", ROOT)]:
+        data = indexed(folder / f"speed_{version}.csv")
         recordings = indexed(base / f"holdout_{version}.csv")
         assert data.keys() == recordings.keys() == split.keys()
         early = set()
@@ -197,14 +197,13 @@ def timed():
                 sum(float(r["fps"]) > 60 for r in a),
                 count(a, "late"),
             )
-    print(
-        "early gained", len(stats["v16"] - stats["v15"]), "lost", len(stats["v15"] - stats["v16"])
-    )
+    before, after, *_ = stats.values()
+    print("early gained", len(after - before), "lost", len(before - after))
 
 
-def side():
+def side(before=PRIOR, after=ROOT):
     marks = indexed(ROOT.parent / "v13/anchors.csv", "clip")
-    for path in (PRIOR / "side.csv", ROOT / "side.csv"):
+    for path in (before / "side.csv", after / "side.csv"):
         data = rows(path)
         for r, q in zip(data, rows(ROOT.parent / "v13/manifest.csv"), strict=True):
             assert r["clip"] == Path(q["name"]).stem and r["group"] == q["group"]
@@ -215,13 +214,13 @@ def side():
             print(path.parent.name, group, len(sub), count(sub, "guarded_hit"), dict(stats))
 
 
-def screened():
-    manifest = rows(ROOT / "screen.csv")
-    assert [int(r["index"]) for r in manifest] == list(range(48))
+def screened(folder=ROOT, versions=("v15", "v16"), size=48):
+    manifest = rows(folder / "screen.csv")
+    assert [int(r["index"]) for r in manifest] == list(range(size))
     selected = {Path(r["path"]).name: r for r in manifest if r["ax"]}
     assert len(selected) == 7
-    samples = rows(ROOT / "screened.csv")
-    for version in ("v15", "v16"):
+    samples = rows(folder / "screened.csv")
+    for version in versions:
         data = {r["name"]: r for r in samples if r["version"] == version}
         assert data.keys() == selected.keys() and len(samples) == 14
         result = Counter()
