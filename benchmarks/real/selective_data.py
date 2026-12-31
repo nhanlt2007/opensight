@@ -145,6 +145,7 @@ if __name__ == "__main__":
     p.add_argument("windows", type=Path)
     p.add_argument("--archives", type=Path)
     versions = p.add_mutually_exclusive_group()
+    versions.add_argument("--v22", action="store_true", help="Use 0.22 windows")
     versions.add_argument("--v19", action="store_true", help="Use the separate 0.19 windows")
     versions.add_argument(
         "--v18", action="store_true", help="Use the separate 0.18 control windows"
@@ -159,7 +160,11 @@ if __name__ == "__main__":
     if not args.archives and not args.prior or args.prior and not args.output:
         p.error("Use --archives or supply both --prior and --output")
     cv2.setNumThreads(1)
-    if args.v21:
+    if args.v22:
+        if args.prior:
+            p.error("Use arc_screen --v22")
+        ROOT = ROOT.parent / "v22"
+    elif args.v21:
         if args.prior:
             p.error("Use arc_screen with the v21 windows")
         ROOT = ROOT.parent / "v21"

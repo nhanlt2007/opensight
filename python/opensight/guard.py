@@ -152,6 +152,11 @@ def main(argv=None):
         help="Experimental fixed-camera event recovery (more false alarms)",
     )
     g.add_argument(
+        "--consensus",
+        action="store_true",
+        help="Experimental fixed-camera guard with a normal-traffic veto and partial vehicle tracking",
+    )
+    g.add_argument(
         "--arc",
         action="store_true",
         help="Experimental roundabout scoring with repeated partial detections",
@@ -226,7 +231,8 @@ def main(argv=None):
     if a.verified_only and not (a.anticipate or a.arc):
         p.error("--verified-only requires --anticipate or --arc")
     if (
-        a.arc
+        a.consensus
+        or a.arc
         or a.converge
         or a.anticipate
         or a.junction
@@ -237,9 +243,9 @@ def main(argv=None):
         or a.v12
         or a.roundabout
     ) and (
-        (sum((a.arc, a.converge, a.junction, a.anticipate, a.selective)) > 1)
+        (sum((a.consensus, a.arc, a.converge, a.junction, a.anticipate, a.selective)) > 1)
         or (
-            (a.arc or a.converge or a.anticipate or a.junction or a.selective)
+            (a.consensus or a.arc or a.converge or a.anticipate or a.junction or a.selective)
             and (a.advance or a.roundabout or a.temporal or a.recovery or a.v12)
         )
         or (a.advance and (a.temporal or a.recovery or a.v12))
@@ -257,7 +263,7 @@ def main(argv=None):
         or a.policy != "guarded"
     ):
         p.error(
-            "Select --v12 or --roundabout or --recovery or --temporal or --advance or --selective or --junction or --anticipate or --converge or --arc with fixed-camera guarded and no other compatibility flags"
+            "Select --v12 or --roundabout or --recovery or --temporal or --advance or --selective or --junction or --anticipate or --converge or --arc or --consensus with fixed-camera guarded and no other compatibility flags"
         )
     if a.v11 and (
         a.v10
@@ -344,6 +350,7 @@ def main(argv=None):
             selective=a.selective,
             junction=a.junction,
             arc=a.arc,
+            consensus=a.consensus,
             converge=a.converge,
             anticipate=a.anticipate,
             verified_only=a.verified_only,

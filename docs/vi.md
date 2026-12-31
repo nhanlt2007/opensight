@@ -1,11 +1,11 @@
-# OpenSight 0.21.0
+# OpenSight 0.22.0
 
 [Trang chính](../README.md) · [Số đo](../benchmarks/RESULTS.md) · [Guard](guard.md)
 
 Trong môi trường ảo Python 3.12 hoặc 3.13 có Rust stable, chạy lần lượt các lệnh sau.
 
 ```sh
-git clone --branch v0.21.0 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.22.0 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m pip install "maturin>=1.10,<2"
 python -m pip install -e ".[realtime,vision,test,evaluation]" --no-build-isolation
@@ -19,30 +19,29 @@ Hai lệnh chuẩn bị tải trọng số và xuất ONNX trên máy. Demo ghi 
 
 Dùng `--source 0 --show` cho webcam, `--source env:CAMERA_URL` cho luồng RTSP đã được phép truy cập. Chế độ `--dashcam` chỉ ước lượng chuyển động tương đối với camera. Tùy chọn `--bell` phát tín hiệu chuông nếu terminal hỗ trợ. Cần khai báo hướng đi hợp lệ để kiểm tra đi ngược chiều. Không bật webhook ngoài hệ thống khi chưa xác định nơi nhận dữ liệu.
 
-## Kết quả v0.21.0
+## Kết quả v0.22.0
 
-[Arc](arc.md) kết hợp hai mô hình chấm điểm chuyển động của từng cặp xe ở vòng xoay. Khi xe bị che một phần, hệ thống có thể dùng hai lần phát hiện liên tiếp khớp với luồng quang học để tiếp tục theo dõi. Chế độ mặc định giữ nguyên. Bỏ `--fast` khi dùng camera trực tiếp.
+[Consensus](consensus.md) yêu cầu hai mô hình cùng ghi nhận rủi ro ở một cặp xe đang áp sát trong vòng xoay. Khi xe bị che khuất một phần, bộ theo dõi đối chiếu vị trí dự đoán với hộp nhận diện mới. Chế độ này dành cho camera cố định. Cấu hình mặc định vẫn giữ nguyên.
 
 ```sh
-opensight guard --source traffic.mp4 --arc --fast --jsonl runs/all.jsonl
-opensight guard --source traffic.mp4 --arc --verified-only --fast --jsonl runs/strict.jsonl
-python -m benchmarks.real.arc_report
+opensight guard --source traffic.mp4 --consensus --fast --jsonl runs/consensus.jsonl
+opensight guard --source traffic.mp4 --consensus --fast --confirm-pair --jsonl runs/confirmed.jsonl
+python -m benchmarks.real.consensus_report
 ```
 
-**Chưa có cấu hình nào vừa cảnh báo sớm trên 60% sự kiện vòng xoay vừa giữ báo sai dưới 5% trên các đoạn đối chứng Carmel.**
-
-| Tùy chọn | Sự kiện có cảnh báo sớm | Đoạn đối chứng bị cảnh báo |
+| Phép đo | Arc | Consensus |
 |---|---:|---:|
-| `--converge` | 11/51 | 3/55 |
-| `--arc` | 37/51 | 23/55 |
-| `--arc --verified-only` | 11/51 | 1/55 |
+| Đoạn bình thường bị cảnh báo trên 3 camera Carmel | 35/72 | 4/72 |
+| Cảnh báo sớm vòng xoay | 37/51 | 14/51 |
+| Đúng cặp xe cảnh báo sớm theo mốc đánh dấu | 4/19 | 3/19 |
+| Đúng vùng và thời gian va chạm trong 20 clip bổ sung | 8/20 | 10/20 |
+| Số lần đổi nhầm ID trên 1.500 khung hình mới | 25 | 21 |
+| Giữ liên tục hai ID khi xe chồng hình | 14/63 | 15/63 |
 
-Arc khôi phục cả 23 cảnh báo sớm bị mất ở bản trước. Trong 51 sự kiện đã dùng để phát triển thuật toán có cả tình huống suýt va chạm. Chỉ cần một cảnh báo trong 1,5 giây trước mốc bắt đầu là được tính. Khi đối chiếu thêm vị trí hai xe, chỉ 4/19 sự kiện có đánh dấu khớp với cặp xe được xếp hạng cao nhất.
+**Chưa có cấu hình đạt đồng thời cả ba mục tiêu.** Mỗi đoạn Carmel bị cảnh báo chỉ tính một lần. Các đoạn mới đến từ ba camera đã từng dùng. Bật thêm `--confirm-pair` đưa tỷ lệ xuống 1/72 nhưng chỉ còn 6/51 cảnh báo sớm. Cấu hình này được đo bổ sung sau khi xem kết quả chính.
 
-Ba camera Carmel đều từng xuất hiện. Mỗi đoạn đối chứng bị báo chỉ tính một lần. Loại bảy đoạn có hình ảnh gần trùng dữ liệu cũ thì Arc vẫn báo ở 19/48 đoạn. Chỉ nhận mức `verified` giảm số này còn 1/48. Trên 81 lần xe chồng hình ở các đoạn mới của UA-DETRAC, Arc giữ đúng cả hai ID sau khi xe tách ra ở 24 lần, so với 17 lần của Converge.
+Tập phát triển vòng xoay gồm cả tình huống suýt va chạm. Chỉ cần một cảnh báo trong 1,5 giây trước mốc bắt đầu là được tính trúng, kể cả khi nhận nhầm cặp xe. Các clip bổ sung có thể chung nguồn với dữ liệu trước. Chưa có bằng chứng đạt recall sớm trên 60% ở camera mới.
 
-Trên Apple M5 Pro, Arc xử lý 11.558 khung hình với tốc độ gộp 91.38530489090213 FPS. Có 31/51 tệp vượt 60 FPS. Phép đo tính từ giải mã đến tạo báo cáo, chưa tính dựng hình và ghi tệp.
+Trên Apple M5 Pro, Consensus xử lý 11.558 khung hình ở tốc độ gộp 87,47 FPS. Có 26/51 video vượt 60 FPS. Phép đo gồm giải mã và tạo báo cáo, chưa tính vẽ giao diện hay ghi video. Chỉ dùng để nghiên cứu. Không dựa vào kết quả để lái xe hoặc điều khiển phương tiện.
 
-**Chỉ dùng cho nghiên cứu.** Mức `verified` do mô hình tự gán. Không dựa vào cảnh báo để ra quyết định lái xe.
-
-[Chi tiết từng video](../benchmarks/real/v21) · [Phương pháp và kết quả](../benchmarks/RESULTS.md)
+[Chi tiết từng video](../benchmarks/real/v22) · [Phương pháp và kết quả](../benchmarks/RESULTS.md)

@@ -139,7 +139,11 @@ if __name__ == "__main__":
     p.add_argument("group", choices=("prior", "old", "first", "new", "crash", "hwid"))
     p.add_argument("folder", type=Path)
     p.add_argument("output", type=Path)
-    p.add_argument("--policy", choices=("arc", "converge", "anticipate", "junction"), required=True)
+    p.add_argument(
+        "--policy",
+        choices=("consensus", "arc", "converge", "anticipate", "junction"),
+        required=True,
+    )
     p.add_argument("--v20", action="store_true", help="Use the v0.20 evaluation manifests")
     p.add_argument("--metadata", type=Path)
     p.add_argument("--index", type=int, default=0)

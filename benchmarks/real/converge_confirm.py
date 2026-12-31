@@ -1,4 +1,4 @@
-"""Replay v20 raw positives through the existing live pair confirmation filter."""
+"""Replay v20 or v22 raw positives through the existing live pair confirmation filter."""
 
 import argparse
 import csv
@@ -36,6 +36,7 @@ def video(path, end):
 
 
 def run(args):
+    root = ROOT.parent / "v22" if args.v22 else ROOT
     cv2.setNumThreads(1)
     det = WorldDetector(threads=2)
     depth = MetricDepth()
@@ -44,9 +45,17 @@ def run(args):
         w.writerow(["group", "name", "frames", "raw", "confirmed"])
         for group in ("new", "holdout"):
             ota = group == "new"
-            plan = ROOT / "carmel.csv" if ota else ROOT.parent / "v14/holdout.csv"
+            plan = root / "carmel.csv" if ota else ROOT.parent / "v14/holdout.csv"
             labels = {r["name"]: r for r in rows(plan)}
-            for row in rows(ROOT / f"{group}_v20.csv")[args.index :: args.count]:
+            if args.v22:
+                records = (
+                    [r for r in rows(root / "carmel_results.csv") if r["version"] == "v22"]
+                    if ota
+                    else rows(root / "holdout_v22.csv")
+                )
+            else:
+                records = rows(root / f"{group}_v20.csv")
+            for row in records[args.index :: args.count]:
                 item = labels[row["name"]]
                 expected = json.loads(row["alerts" if ota else "alarms"])
                 if not expected:
@@ -64,7 +73,7 @@ def run(args):
                     fps = cap.get(5)
                     cap.release()
                     source = video(path, float(item["end"]))
-                session = MetricSession(fps, det, depth, converge=True)
+                session = MetricSession(fps, det, depth, converge=not args.v22, consensus=args.v22)
                 confirmation = PairConfirmation()
                 raw, confirmed = [], []
                 n = 0
@@ -107,6 +116,7 @@ if __name__ == "__main__":
     p.add_argument("output", type=Path)
     p.add_argument("--index", type=int, default=0)
     p.add_argument("--count", type=int, default=1)
+    p.add_argument("--v22", action="store_true")
     args = p.parse_args()
     if not 0 <= args.index < args.count:
         p.error("Invalid shard")

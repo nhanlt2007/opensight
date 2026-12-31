@@ -44,12 +44,15 @@ def replay(
     anticipate=False,
     converge=False,
     arc=False,
+    consensus=False,
 ):
     if hashlib.sha256(path.read_bytes()).hexdigest() != item["sha256"]:
         raise ValueError(path)
     cap = cv2.VideoCapture(str(path))
     opts = (
-        {"arc": True}
+        {"consensus": True}
+        if consensus
+        else {"arc": True}
         if arc
         else {"converge": True}
         if converge
@@ -136,6 +139,7 @@ if __name__ == "__main__":
     policy = p.add_mutually_exclusive_group()
     policy.add_argument("--v13", action="store_true")
     policy.add_argument("--sensitive", action="store_true")
+    policy.add_argument("--consensus", action="store_true")
     policy.add_argument("--arc", action="store_true")
     policy.add_argument("--converge", action="store_true")
     policy.add_argument("--anticipate", action="store_true")
@@ -173,6 +177,7 @@ if __name__ == "__main__":
                 a.anticipate,
                 a.converge,
                 a.arc,
+                a.consensus,
             )
             if a.timing:
                 row.update(elapsed_ns=elapsed, late=late, fps=row["frames"] * 1e9 / elapsed)

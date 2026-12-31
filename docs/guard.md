@@ -23,7 +23,9 @@ The default **guarded** policy [recovers short gaps with pixel motion](occlusion
 
 ### Crossing and overlap checks
 
-[Arc](arc.md) combines two motion scores on fixed cameras. Use `--arc` for all collision reports or `--arc --verified-only` for the stricter grade. Review the [per-camera counts](../benchmarks/RESULTS.md) before enabling notifications.
+[Consensus](consensus.md) requires two motion models to support the same approaching pair in circulating traffic. Use `--consensus` alone for the 0.22 research policy, or add `--confirm-pair` for a second notification filter. This policy missed 37 of 51 development events before onset. See the [trade-off by camera](../benchmarks/RESULTS.md).
+
+[Arc](arc.md) combines two motion scores on fixed cameras. Use `--arc` for all collision reports or `--arc --verified-only` for the stricter grade. Review the [per-camera counts](../benchmarks/RESULTS-0.21.0.md) before enabling notifications.
 
 [Converge](converge.md) uses motion history to filter alerts from fixed cameras. Run `opensight guard --source traffic.mp4 --converge --fast --jsonl runs/converge.jsonl` on a recording. Omit `--fast` for a live source. The filter missed 40 of 51 development events before onset. See [paired measurements](../benchmarks/RESULTS-0.20.0.md).
 

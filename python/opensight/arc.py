@@ -13,7 +13,7 @@ from .converge import Converge
 from .visibility import _duplicate
 
 
-def corroborate(weak, prior, strong):
+def corroborate(weak, prior, strong, *, partial=False):
     """Match fresh low-confidence boxes to LK predictions from the last keyframe.
 
     Require a unique partner on both sides. Only a fresh detector box can
@@ -30,13 +30,19 @@ def corroborate(weak, prior, strong):
         ):
             continue
         for j, old in enumerate(prior):
-            if old.label != d.label or min(old.score, d.score) < 0.07:
+            faint = min(old.score, d.score) < 0.07
+            if old.label != d.label or (
+                faint
+                and (
+                    not partial or min(old.score, d.score) < 0.045 or max(old.score, d.score) < 0.08
+                )
+            ):
                 continue
             x, y, u, v = old.xyxy
             if not (0.60 * w < u - x < 1.6 * w and 0.60 * h < v - y < 1.6 * h):
                 continue
             residual = hypot((l + r - x - u) / (w + u - x), (t + b - y - v) / (h + v - y))
-            if residual < 0.36:
+            if residual < (0.24 if faint else 0.36):
                 edges.append((residual, i, j))
     supported = set()
     for cost, i, j in edges:

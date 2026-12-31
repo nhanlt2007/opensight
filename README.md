@@ -1,4 +1,4 @@
-# OpenSight · v0.21.0
+# OpenSight · v0.22.0
 
 ![Real highway video with radar, estimated ground velocities and two-second forecasts](assets/demo_preview.gif)
 
@@ -12,35 +12,38 @@ The GIF uses **review** on ordinary UA-DETRAC highway traffic. A red candidate i
 
 [Tiếng Việt](docs/vi.md) · [Benchmarks and failures](benchmarks/RESULTS.md) · [Guard](docs/guard.md) · [Rust API](docs/core.md) · [Security](SECURITY.md)
 
-## What changed in 0.21.0
+## What changed in 0.22.0
 
-[Arc](docs/arc.md) combines two motion models to flag early conflicts at roundabouts. It can recover partially hidden vehicles when a second detector observation agrees with optical flow. The default guard and [Converge](docs/converge.md) remain available.
+[Consensus](docs/consensus.md) checks whether two motion models agree on a closing vehicle pair. It also tracks a strong detection into partial occlusion using optical flow and a fresh detector observation. The mode is optional. The default guard stays unchanged.
+
+**Fewer false alarms came at a substantial cost in early warnings.** No tested setting met all three targets.
+
+| Fixed-camera guarded | Arc | Consensus |
+|---|---:|---:|
+| New Carmel controls flagged | 35/72 | 4/72 |
+| Earlier Carmel controls flagged | 23/55 | 1/55 |
+| Early roundabout warnings | 37/51 | 14/51 |
+| Correct early pair at later marks | 4/19 | 3/19 |
+| Additional CCTV crashes localized before impact | 8/20 | 10/20 |
+| ID switches on 1,500 additional UA-DETRAC frames | 25 | 21 |
+
+The 51 development events include near misses. Any report in the 1.5 seconds before onset qualifies for the timing count. The 72 new controls come from three previously seen cameras. The 20 additional crashes share source material with earlier recordings. [Measurements and limitations](benchmarks/RESULTS.md) include the stricter notification filter and the per-camera breakdown.
+
+On Apple M5 Pro, Consensus processed 11,558 frames at **87.46637677496474 pooled FPS**. Only 26/51 files exceeded 60 FPS. The measurement covers decode through reporting and excludes rendering and export.
 
 ```sh
-opensight guard --source traffic.mp4 --arc --fast --jsonl runs/all.jsonl
-opensight guard --source traffic.mp4 --arc --verified-only --fast --jsonl runs/strict.jsonl
+opensight guard --source traffic.mp4 --consensus --fast --jsonl runs/consensus.jsonl
+opensight guard --source traffic.mp4 --arc --fast --jsonl runs/arc.jsonl
 ```
 
-**Arc recovered all 23 early warnings lost in 0.20, but flagged 23 of 55 new Carmel controls.** No setting met both the early recall and false alarm targets.
-
-| Fixed-camera guard options | Early roundabout warnings | New Carmel controls flagged |
-|---|---:|---:|
-| `--converge` | 11/51 | 3/55 |
-| `--arc` | 37/51 | 23/55 |
-| `--arc --verified-only` | 11/51 | 1/55 |
-
-The 51 development events include near misses. Any alert in the last 1.5 seconds before onset counts. Arc matched both vehicles on only 4/19 marked early-warning cases. The Carmel windows came from three familiar sites. On 81 overlap episodes in later UA-DETRAC frames, Arc preserved both IDs through exit in 24 cases, up from 17.
-
-On Apple M5 Pro, `--arc --fast` processed 11,558 frames at **91.38530489090213 pooled FPS** from decode to report, excluding rendering and writing. 31/51 recordings exceeded 60 FPS. [Per-camera results, failures and reproduction](benchmarks/RESULTS.md).
-
-**Research only.** “Verified” describes a model decision. Never rely on this software to make driving decisions.
+**Research only.** Do not rely on warnings for driving or vehicle control.
 
 ## Run the radar
 
 Use a fresh Python 3.12 or 3.13 virtual environment with stable Rust and a native linker. One-time preparation downloads and verifies the upstream checkpoints, then exports two CPU graphs.
 
 ```sh
-git clone --branch v0.21.0 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.22.0 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m venv .venv
 source .venv/bin/activate
@@ -154,7 +157,7 @@ The optional `--encoder` extracts patch features for each real crop. Rust uses c
 
 ## Roadmap
 
-1. Reduce routine roundabout alarms and recover side impacts with short histories. Validate both recall and false alarms at previously unseen sites.
+1. Recover missed early pair alerts while controlling false alarms per camera. Validate both recall and false alarms at previously unseen sites.
 2. Have independent annotators track both participants over time and label braking onset and occlusion.
 3. Validate range against surveyed camera geometry and measure tail latency on additional CPUs.
 
@@ -178,6 +181,7 @@ python -m benchmarks.real.junction_audit
 python -m benchmarks.real.anticipation_report
 python -m benchmarks.real.converge_report
 python -m benchmarks.real.arc_report
+python -m benchmarks.real.consensus_report
 python -m benchmarks.real.advance_report
 cargo clippy --locked --all-targets -- -D warnings
 python benchmarks/motion.py

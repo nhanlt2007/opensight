@@ -23,6 +23,7 @@ class Keyframes:
         self.boxes = []
         self.recover_weak = False
         self.confirm_weak = False
+        self.continue_weak = False
         self.supported = []
         self._pending = []
         self.weak = []
@@ -37,6 +38,9 @@ class Keyframes:
             or gray.shape != self.previous.shape
         )
         if self.key:
+            from .participants import VEHICLES
+
+            last_strong = self.boxes
             self.weak = []
             self.supported = []
             if (
@@ -44,10 +48,10 @@ class Keyframes:
                 and hasattr(self.detector, "_detect")
                 and hasattr(self.detector, "threshold")
             ):
-                from .participants import VEHICLES
-
                 cutoff = self.detector.threshold
-                found = self.detector._detect(bgr, min(0.06, cutoff))
+                found = self.detector._detect(
+                    bgr, min(0.045 if self.continue_weak else 0.06, cutoff)
+                )
                 self.boxes = [x for x in found if x.score > cutoff]
                 self.weak = [x for x in found if x.score <= cutoff and x.label in VEHICLES][:16]
             else:
@@ -56,12 +60,18 @@ class Keyframes:
                 from .arc import corroborate
 
                 prior = self._pending
+                if self.continue_weak:
+                    # Reconnect a high-confidence vehicle that becomes partially hidden.
+                    # Require a fresh detector measurement even if LK succeeds.
+                    prior = prior + [d for d in last_strong if d.label in VEHICLES]
                 if prior and self.previous is not None and self.previous.shape == gray.shape:
                     prior = propagate(self.previous, gray, prior)
                 else:
                     prior = []
                 self._pending = self.weak
-                self.supported, self.weak = corroborate(self.weak, prior, self.boxes)
+                self.supported, self.weak = corroborate(
+                    self.weak, prior, self.boxes, partial=self.continue_weak
+                )
             self.keyframes += 1
         elif self.boxes:
             self.boxes = propagate(self.previous, gray, self.boxes)
