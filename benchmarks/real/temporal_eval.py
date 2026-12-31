@@ -189,7 +189,7 @@ if __name__ == "__main__":
     p.add_argument("output", type=Path)
     p.add_argument(
         "--version",
-        choices=["v14", "v15", "v16", "v17", "v18", "v19", "v20", "v21", "v22", "sensitive"],
+        choices=["v14", "v15", "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23", "sensitive"],
         required=True,
     )
     p.add_argument("--index", type=int, default=0)
@@ -214,6 +214,7 @@ if __name__ == "__main__":
                 "v20": "converge",
                 "v21": "arc",
                 "v22": "consensus",
+                "v23": "sustained",
             }[a.version]: True
         }
     )

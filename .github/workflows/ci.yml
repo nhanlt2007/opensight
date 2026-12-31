@@ -43,6 +43,7 @@ jobs:
       - run: python -m benchmarks.real.converge_report
       - run: python -m benchmarks.real.arc_report
       - run: python -m benchmarks.real.consensus_report
+      - run: python -m benchmarks.real.sustained_report
   integration:
     env:
       HF_HUB_DISABLE_XET: "1"

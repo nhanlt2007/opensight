@@ -1,11 +1,11 @@
-# OpenSight 0.22.0
+# OpenSight 0.23.0
 
 [Trang chính](../README.md) · [Số đo](../benchmarks/RESULTS.md) · [Guard](guard.md)
 
 Trong môi trường ảo Python 3.12 hoặc 3.13 có Rust stable, chạy lần lượt các lệnh sau.
 
 ```sh
-git clone --branch v0.22.0 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.23.0 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m pip install "maturin>=1.10,<2"
 python -m pip install -e ".[realtime,vision,test,evaluation]" --no-build-isolation
@@ -19,29 +19,31 @@ Hai lệnh chuẩn bị tải trọng số và xuất ONNX trên máy. Demo ghi 
 
 Dùng `--source 0 --show` cho webcam, `--source env:CAMERA_URL` cho luồng RTSP đã được phép truy cập. Chế độ `--dashcam` chỉ ước lượng chuyển động tương đối với camera. Tùy chọn `--bell` phát tín hiệu chuông nếu terminal hỗ trợ. Cần khai báo hướng đi hợp lệ để kiểm tra đi ngược chiều. Không bật webhook ngoài hệ thống khi chưa xác định nơi nhận dữ liệu.
 
-## Kết quả v0.22.0
+## Kết quả v0.23.0
 
-[Consensus](consensus.md) yêu cầu hai mô hình cùng ghi nhận rủi ro ở một cặp xe đang áp sát trong vòng xoay. Khi xe bị che khuất một phần, bộ theo dõi đối chiếu vị trí dự đoán với hộp nhận diện mới. Chế độ này dành cho camera cố định. Cấu hình mặc định vẫn giữ nguyên.
+[Sustained](sustained.md) kiểm tra lịch sử áp sát khi hai mô hình chuyển động cho điểm khác nhau. Với xe đi gần như ngược chiều, chế độ này chờ lần quan sát thứ hai. Đây là tùy chọn cho camera cố định. Cấu hình mặc định vẫn giữ nguyên.
 
 ```sh
-opensight guard --source traffic.mp4 --consensus --fast --jsonl runs/consensus.jsonl
-opensight guard --source traffic.mp4 --consensus --fast --confirm-pair --jsonl runs/confirmed.jsonl
-python -m benchmarks.real.consensus_report
+opensight guard --source traffic.mp4 --sustained --fast --jsonl runs/sustained.jsonl
+python -m benchmarks.real.sustained_report
 ```
 
-| Phép đo | Arc | Consensus |
+| Phép đo | Consensus | Sustained |
 |---|---:|---:|
-| Đoạn bình thường bị cảnh báo trên 3 camera Carmel | 35/72 | 4/72 |
-| Cảnh báo sớm vòng xoay | 37/51 | 14/51 |
-| Đúng cặp xe cảnh báo sớm theo mốc đánh dấu | 4/19 | 3/19 |
-| Đúng vùng và thời gian va chạm trong 20 clip bổ sung | 8/20 | 10/20 |
-| Số lần đổi nhầm ID trên 1.500 khung hình mới | 25 | 21 |
-| Giữ liên tục hai ID khi xe chồng hình | 14/63 | 15/63 |
+| Đoạn bình thường bị cảnh báo ở Carmel | 3/90 | 9/90 |
+| Cảnh báo sớm vòng xoay | 14/51 | 16/51 |
+| Cảnh báo sớm ít nhất một giây | 3/51 | 5/51 |
+| Cặp xe đứng đầu khớp mốc đánh dấu | 3/19 | 2/19 |
+| Đúng cả cặp xe và vùng va chạm ngang | 4/15 | 4/15 |
+| Đổi nhầm ID trên 1.500 khung hình bổ sung | 12 | 11 |
+| Giữ liên tục hai ID khi xe chồng hình | 17/56 | 17/56 |
 
-**Chưa có cấu hình đạt đồng thời cả ba mục tiêu.** Mỗi đoạn Carmel bị cảnh báo chỉ tính một lần. Các đoạn mới đến từ ba camera đã từng dùng. Bật thêm `--confirm-pair` đưa tỷ lệ xuống 1/72 nhưng chỉ còn 6/51 cảnh báo sớm. Cấu hình này được đo bổ sung sau khi xem kết quả chính.
+**Chưa đạt mục tiêu cảnh báo sớm trên 60%.** Tập phát triển gồm cả tình huống suýt va chạm. Một cảnh báo trong 1,5 giây trước mốc bắt đầu được tính trúng về thời gian, kể cả khi nhận nhầm xe. Mỗi đoạn Carmel bị cảnh báo chỉ tính một lần. Cả ba camera đều từng được dùng. Chưa thể suy rộng kết quả sang camera mới.
 
-Tập phát triển vòng xoay gồm cả tình huống suýt va chạm. Chỉ cần một cảnh báo trong 1,5 giây trước mốc bắt đầu là được tính trúng, kể cả khi nhận nhầm cặp xe. Các clip bổ sung có thể chung nguồn với dữ liệu trước. Chưa có bằng chứng đạt recall sớm trên 60% ở camera mới.
+Khi thêm `--confirm-pair` vào `--sustained`, số đoạn Carmel bị cảnh báo giảm còn 1/90 nhưng số tình huống được cảnh báo sớm cũng giảm còn 8/51. Cả sáu đoạn báo sai tăng thêm khi chưa lọc đều ở Rangeline / 116th.
 
-Trên Apple M5 Pro, Consensus xử lý 11.558 khung hình ở tốc độ gộp 87,47 FPS. Có 26/51 video vượt 60 FPS. Phép đo gồm giải mã và tạo báo cáo, chưa tính vẽ giao diện hay ghi video. Chỉ dùng để nghiên cứu. Không dựa vào kết quả để lái xe hoặc điều khiển phương tiện.
+Khi đã biết thời điểm bắt đầu sự kiện, có thể xem lại bằng `python -m benchmarks.real.pair_review runs/sustained.jsonl --onset 9`. Thay 9 bằng thời điểm tính theo giây trong nhật ký. Trên 19 trường hợp vòng xoay có mốc, cách xem lại này chọn đúng 3 cặp. Với 15 vụ va chạm ngang, số vụ đúng cả cặp và vị trí giảm từ 4 xuống 3. Đây là phân tích sau sự kiện.
 
-[Chi tiết từng video](../benchmarks/real/v22) · [Phương pháp và kết quả](../benchmarks/RESULTS.md)
+Trên Apple M5 Pro, Sustained đạt 77.74121975805915 FPS gộp trên 11.558 khung hình. Có 21/51 video vượt 60 FPS. Phép đo gồm giải mã và tạo báo cáo, chưa tính vẽ hoặc xuất video. Chỉ dùng để nghiên cứu. Không dựa vào cảnh báo để lái xe hay điều khiển phương tiện.
+
+[Chi tiết từng video](../benchmarks/real/v23) · [Phương pháp và kết quả](../benchmarks/RESULTS.md)

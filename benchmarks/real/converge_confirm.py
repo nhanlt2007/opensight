@@ -1,4 +1,4 @@
-"""Replay v20 or v22 raw positives through the existing live pair confirmation filter."""
+"""Replay v20, v22 or v23 raw positives through the existing live pair confirmation filter."""
 
 import argparse
 import csv
@@ -36,7 +36,9 @@ def video(path, end):
 
 
 def run(args):
-    root = ROOT.parent / "v22" if args.v22 else ROOT
+    version = "v23" if args.v23 else "v22" if args.v22 else "v20"
+    root = ROOT.parent / version
+    policy = {"v23": "sustained", "v22": "consensus", "v20": "converge"}[version]
     cv2.setNumThreads(1)
     det = WorldDetector(threads=2)
     depth = MetricDepth()
@@ -47,11 +49,11 @@ def run(args):
             ota = group == "new"
             plan = root / "carmel.csv" if ota else ROOT.parent / "v14/holdout.csv"
             labels = {r["name"]: r for r in rows(plan)}
-            if args.v22:
+            if version != "v20":
                 records = (
-                    [r for r in rows(root / "carmel_results.csv") if r["version"] == "v22"]
+                    [r for r in rows(root / "carmel_results.csv") if r["version"] == version]
                     if ota
-                    else rows(root / "holdout_v22.csv")
+                    else rows(root / f"holdout_{version}.csv")
                 )
             else:
                 records = rows(root / f"{group}_v20.csv")
@@ -73,7 +75,7 @@ def run(args):
                     fps = cap.get(5)
                     cap.release()
                     source = video(path, float(item["end"]))
-                session = MetricSession(fps, det, depth, converge=not args.v22, consensus=args.v22)
+                session = MetricSession(fps, det, depth, **{policy: True})
                 confirmation = PairConfirmation()
                 raw, confirmed = [], []
                 n = 0
@@ -116,7 +118,9 @@ if __name__ == "__main__":
     p.add_argument("output", type=Path)
     p.add_argument("--index", type=int, default=0)
     p.add_argument("--count", type=int, default=1)
-    p.add_argument("--v22", action="store_true")
+    versions = p.add_mutually_exclusive_group()
+    versions.add_argument("--v22", action="store_true")
+    versions.add_argument("--v23", action="store_true")
     args = p.parse_args()
     if not 0 <= args.index < args.count:
         p.error("Invalid shard")

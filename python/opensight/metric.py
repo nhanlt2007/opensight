@@ -63,7 +63,11 @@ class MetricSession:
         converge=False,
         arc=False,
         consensus=False,
+        sustained=False,
     ):
+        if sustained and consensus:
+            raise ValueError("Choose sustained alone")
+        consensus = consensus or sustained
         if consensus and (arc or verified_only):
             raise ValueError("Choose consensus alone")
         arc = arc or consensus
@@ -172,7 +176,13 @@ class MetricSession:
                     if consensus:
                         from .consensus import Consensus
 
-                        self.recovery = Consensus()
+                        if sustained:
+                            from .sustained import Sustained
+
+                            self.recovery = Sustained()
+                            self.flow.sustained = True
+                        else:
+                            self.recovery = Consensus()
                         self.flow.continue_weak = True
                     else:
                         self.recovery = Arc(verified_only)

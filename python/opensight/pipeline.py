@@ -24,6 +24,7 @@ class Keyframes:
         self.recover_weak = False
         self.confirm_weak = False
         self.continue_weak = False
+        self.sustained = False
         self.supported = []
         self._pending = []
         self.weak = []
@@ -50,7 +51,8 @@ class Keyframes:
             ):
                 cutoff = self.detector.threshold
                 found = self.detector._detect(
-                    bgr, min(0.045 if self.continue_weak else 0.06, cutoff)
+                    bgr,
+                    min(0.03 if self.sustained else 0.045 if self.continue_weak else 0.06, cutoff),
                 )
                 self.boxes = [x for x in found if x.score > cutoff]
                 self.weak = [x for x in found if x.score <= cutoff and x.label in VEHICLES][:16]
@@ -70,20 +72,39 @@ class Keyframes:
                     prior = []
                 self._pending = self.weak
                 self.supported, self.weak = corroborate(
-                    self.weak, prior, self.boxes, partial=self.continue_weak
+                    self.weak,
+                    prior,
+                    self.boxes,
+                    partial=self.continue_weak,
+                    anchored=self.sustained,
                 )
+                if self.sustained:
+                    # A very weak measurement must match a confident prior.
+                    # Never use it for a new identity or a second weak link.
+                    self.weak = [d for d in self.weak if d.score >= 0.045]
+                    self._pending = [
+                        d for d in self._pending if d.score >= 0.045 or d in self.supported
+                    ]
             self.keyframes += 1
-        elif self.boxes:
-            self.boxes = propagate(self.previous, gray, self.boxes)
-        if self.confirm_weak and not self.key and self._pending:
-            # Maintain one LK pass for tentative and supported boxes together.
-            moved = propagate(self.previous, gray, self._pending, indexed=True)
+        elif self.confirm_weak and self._pending:
+            # Share the LK pyramids in sustained mode. Indices survive lost tracks.
+            split = len(self.boxes) if self.sustained else 0
+            batch = self.boxes[:split] + self._pending
+            if self.boxes and not self.sustained:
+                self.boxes = propagate(self.previous, gray, self.boxes)
+            moved = propagate(self.previous, gray, batch, indexed=True)
+            if self.sustained:
+                self.boxes = [d for i, d in moved if i < split]
             approved = {id(d) for d in self.supported}
-            self.supported = [d for i, d in moved if id(self._pending[i]) in approved]
-            self.weak = [d for i, d in moved if id(self._pending[i]) not in approved]
-            self._pending = [d for _, d in moved]
-        elif not self.key and self.weak:
-            self.weak = propagate(self.previous, gray, self.weak)
+            rest = [(d, id(self._pending[i - split]) in approved) for i, d in moved if i >= split]
+            self.supported = [d for d, ok in rest if ok]
+            self.weak = [d for d, ok in rest if not ok]
+            self._pending = [d for d, _ in rest]
+        else:
+            if self.boxes:
+                self.boxes = propagate(self.previous, gray, self.boxes)
+            if self.weak:
+                self.weak = propagate(self.previous, gray, self.weak)
         self.count += 1
         self.previous = gray
         return self.boxes

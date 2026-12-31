@@ -22,6 +22,7 @@ class Consensus(Converge):
         self.second = converge_model()
 
     def candidates(self, ts, d, rows, offset):
+        self.ambiguous = False
         if not self.active:
             return super().candidates(ts, d, rows, offset)
 
@@ -91,6 +92,7 @@ class Consensus(Converge):
             )
             for other, candidate, _ in choices[1:]
         ):
+            self.ambiguous = True
             return None, []
         return choices[0], []
 

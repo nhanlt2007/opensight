@@ -20,9 +20,14 @@ def fingerprint(path, first=1251):
     return digest.hexdigest()
 
 
-def run(folder, output, earlier=False):
-    first = 751 if earlier else 1251
-    root = ROOT.parent / "v20" if earlier else ROOT
+def run(folder, output, earlier=False, *, v23=False):
+    first = 751 if earlier else 1401 if v23 else 1251
+    root = ROOT.parent / "v20" if earlier else ROOT.parent / "v23" if v23 else ROOT
+    policies = (
+        (("consensus", "v22"), ("sustained", "v23"))
+        if v23
+        else (("arc", "v21"), ("consensus", "v22"))
+    )
     cv2.setNumThreads(1)
     det = WorldDetector(threads=2)
     depth = MetricDepth()
@@ -34,7 +39,7 @@ def run(folder, output, earlier=False):
             path = folder / item["name"]
             if fingerprint(path, first) != item["sha256"]:
                 raise ValueError(path)
-            for policy, version in (("arc", "v21"), ("consensus", "v22")):
+            for policy, version in policies:
                 trace = Episodes()
                 records = list(camera(path, det, depth, {policy: True}, first, observe=trace))
                 if len(records) != 125 or records[-1]["sha256"] != item["sha256"]:
@@ -60,5 +65,6 @@ if __name__ == "__main__":
     p.add_argument("folder", type=Path)
     p.add_argument("output", type=Path)
     p.add_argument("--earlier", action="store_true")
+    p.add_argument("--v23", action="store_true")
     args = p.parse_args()
-    run(args.folder, args.output, args.earlier)
+    run(args.folder, args.output, args.earlier, v23=args.v23)

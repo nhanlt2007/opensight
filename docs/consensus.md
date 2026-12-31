@@ -1,6 +1,6 @@
 # Consensus for fixed-camera traffic
 
-Consensus is an opt-in research policy for comparing alert volume and early detection. It misses many events. See the [paired benchmark](../benchmarks/RESULTS.md) before interpreting a warning or the absence of one.
+Consensus is an opt-in research policy for comparing alert volume and early detection. It misses many events. See the [paired benchmark](../benchmarks/RESULTS-0.22.0.md) before interpreting a warning or the absence of one.
 
 After [preparing the models](../README.md#run-the-radar), start a fresh session for each recording.
 

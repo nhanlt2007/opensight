@@ -22,10 +22,10 @@ def manifest(path, n):
     return plan
 
 
-def paired(plan, stem):
-    data = rows(ROOT / f"{stem}_results.csv")
+def paired(plan, stem, root=ROOT, versions=VERSIONS):
+    data = rows(root / f"{stem}_results.csv")
     assert len(data) == len(plan) * 2
-    for version in VERSIONS:
+    for version in versions:
         batch = {r["name"]: r for r in data if r["version"] == version}
         assert batch.keys() == plan.keys()
         yield version, batch
@@ -51,56 +51,63 @@ def controls():
     nearest = indexed(ROOT / "nearest.csv")
     assert nearest.keys() == new.keys()
     for stem, plan in (("carmel", new), ("prior", previous)):
-        flags = {}
-        for version, batch in paired(plan, stem):
-            stats = defaultdict(Counter)
-            flags[version] = set()
-            for name, r in batch.items():
-                info = plan[name]
-                center = int(info["anchor_ms"]) - int(info["begin_ms"])
-                assert int(r["frames"]) == int(info["last"]) - int(info["first"]) + 1 == 200
-                assert 0 < center < int(r["last_ms"]) == int(info["end_ms"]) - int(info["begin_ms"])
-                reports = json.loads(r["alerts"])
-                for t, ids, hidden in reports:
-                    assert 0 <= t <= int(r["last_ms"]) and len(set(ids)) == len(ids) == 2
-                    assert len(hidden) <= 1 and set(hidden) <= set(ids)
-                times = [a[0] for a in reports]
-                assert times == sorted(times)
-                if info["label"] == "0" and times:
-                    flags[version].add(name)
-                groups = ["all", info["camera"]]
-                if stem == "carmel":
-                    mad = float(nearest[name]["sequence_mad"])
-                    assert 0 <= mad <= 255
-                    if mad >= 2:
-                        groups.append("screened")
-                for g in groups:
-                    stats[g, info["label"]].update(
-                        n=1,
-                        flag=int(bool(times)),
-                        reports=len(times),
-                        early=int(any(0 < center - t <= 1500 for t in times)),
-                    )
-            for key, c in sorted(stats.items()):
-                print(stem, version, *key, dict(c))
-            c = stats["all", "0"]
-            print("FAR", stem, version, c["flag"] / c["n"], "Wilson", interval(c["flag"], c["n"]))
-        print(
-            stem,
-            "cleared",
-            len(flags["v21"] - flags["v22"]),
-            "added",
-            len(flags["v22"] - flags["v21"]),
-        )
+        control_stats(stem, plan, nearest, ROOT, VERSIONS)
 
 
-def traffic():
-    for version, folder in zip(VERSIONS, (OLD, ROOT)):
-        for group in ("holdout", "rear", "normal", "openings"):
+def control_stats(stem, plan, nearest, root, versions):
+    old, new = versions
+    flags = {}
+    for version, batch in paired(plan, stem, root, versions):
+        stats = defaultdict(Counter)
+        flags[version] = set()
+        for name, r in batch.items():
+            info = plan[name]
+            center = int(info["anchor_ms"]) - int(info["begin_ms"])
+            assert int(r["frames"]) == int(info["last"]) - int(info["first"]) + 1 == 200
+            assert 0 < center < int(r["last_ms"]) == int(info["end_ms"]) - int(info["begin_ms"])
+            reports = json.loads(r["alerts"])
+            for t, ids, hidden in reports:
+                assert 0 <= t <= int(r["last_ms"]) and len(set(ids)) == len(ids) == 2
+                assert len(hidden) <= 1 and set(hidden) <= set(ids)
+            times = [a[0] for a in reports]
+            assert times == sorted(times)
+            if info["label"] == "0" and times:
+                flags[version].add(name)
+            groups = ["all", info["camera"]]
+            if stem == "carmel":
+                mad = float(nearest[name]["sequence_mad"])
+                assert 0 <= mad <= 255
+                if mad >= 2:
+                    groups.append("screened")
+            for g in groups:
+                stats[g, info["label"]].update(
+                    n=1,
+                    flag=int(bool(times)),
+                    reports=len(times),
+                    early=int(any(0 < center - t <= 1500 for t in times)),
+                )
+        for key, c in sorted(stats.items()):
+            print(stem, version, *key, dict(c))
+        c = stats["all", "0"]
+        print("FAR", stem, version, c["flag"] / c["n"], "Wilson", interval(c["flag"], c["n"]))
+    print(
+        stem,
+        "cleared",
+        len(flags[old] - flags[new]),
+        "added",
+        len(flags[new] - flags[old]),
+    )
+
+
+def traffic(
+    root=ROOT, old=OLD, versions=VERSIONS, groups=("holdout", "rear", "normal", "openings")
+):
+    for version, folder in zip(versions, (old, root), strict=True):
+        for group in groups:
             audit(group, version, folder=folder)
         early_pairs(version, folder)
         full = indexed(folder / f"holdout_{version}.csv")
-        timing = indexed(ROOT / f"speed_{version}.csv")
+        timing = indexed(root / f"speed_{version}.csv")
         assert full.keys() == timing.keys()
         c = Counter()
         for name, r in full.items():
@@ -152,9 +159,14 @@ def transfer():
                 )
             c.update(n=1, frames=n, flags=int(bool(events)))
         print("TAD", version, dict(c))
-    files = manifest(ROOT / "manifest.csv", 20)
+    accident(ROOT, ROOT, VERSIONS)
+    side_regression()
+
+
+def accident(root, inputs, versions):
+    files = manifest(inputs / "manifest.csv", 20)
     ref = {}
-    for version, batch in paired(files, "accident"):
+    for version, batch in paired(files, "accident", root, versions):
         c = defaultdict(Counter)
         for name, r in batch.items():
             n = int(r["frames"])
@@ -169,6 +181,9 @@ def transfer():
                 n=1, frames=n, early=int(int(r["guarded_window"]) > 0), localized=hit
             )
         print("ACCIDENT", version, dict(c))
+
+
+def side_regression():
     marks = indexed(ROOT.parent / "v20/anchors.csv", "clip")
     baseline = indexed(OLD / "crash_v21.csv", "clip")
     for version, batch in zip(
@@ -190,12 +205,12 @@ def transfer():
         print("Side regression", version, dict(c))
 
 
-def overlap():
-    for stem, first, folder in (("later", 1251, ROOT), ("earlier", 751, ROOT.parent / "v20")):
+def overlap(root=ROOT, versions=VERSIONS, start=1251):
+    for stem, first, folder in (("later", start, root), ("earlier", 751, root.parent / "v20")):
         plan = manifest(folder / "later.csv", 12)
         successes = defaultdict(set)
         ref = {}
-        for version, batch in paired(plan, stem):
+        for version, batch in paired(plan, stem, root, versions):
             c = Counter()
             for name, r in batch.items():
                 assert all(r[k] == plan[name][k] for k in ("sha256", "pairs"))
@@ -235,21 +250,21 @@ def overlap():
                         continuous=int(same and all(pair == links[0] for pair in links)),
                     )
             print("Tracking", stem, version, dict(c))
-        a, b = (successes[v] for v in VERSIONS)
+        a, b = (successes[v] for v in versions)
         print(stem, "gains", len(b - a), "losses", len(a - b))
 
 
-def confirmation():
-    confirmed = indexed(ROOT / "confirmed.csv")
+def confirmation(root=ROOT, version="v22"):
+    confirmed = indexed(root / "confirmed.csv")
     expected = set()
-    manifest = indexed(ROOT / "carmel.csv")
+    manifest = indexed(root / "carmel.csv")
     for group in ("new", "holdout"):
         ota = group == "new"
         counts = Counter()
         source = (
-            [r for r in rows(ROOT / "carmel_results.csv") if r["version"] == "v22"]
+            [r for r in rows(root / "carmel_results.csv") if r["version"] == version]
             if ota
-            else rows(ROOT / "holdout_v22.csv")
+            else rows(root / f"holdout_{version}.csv")
         )
         for r in source:
             control = not ota or manifest[r["name"]]["label"] == "0"

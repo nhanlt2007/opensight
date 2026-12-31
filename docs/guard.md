@@ -23,7 +23,9 @@ The default **guarded** policy [recovers short gaps with pixel motion](occlusion
 
 ### Crossing and overlap checks
 
-[Consensus](consensus.md) requires two motion models to support the same approaching pair in circulating traffic. Use `--consensus` alone for the 0.22 research policy, or add `--confirm-pair` for a second notification filter. This policy missed 37 of 51 development events before onset. See the [trade-off by camera](../benchmarks/RESULTS.md).
+[Sustained](sustained.md) adds a fallback for pairs that keep closing and delays isolated warnings for nearly opposite motion. Use `--sustained` on a fixed camera. Check the [per-camera results](../benchmarks/RESULTS.md) before comparing alert rates.
+
+[Consensus](consensus.md) requires two motion models to support the same approaching pair in circulating traffic. Use `--consensus` alone for the 0.22 research policy, or add `--confirm-pair` for a second notification filter. This policy missed 37 of 51 development events before onset. See the [trade-off by camera](../benchmarks/RESULTS-0.22.0.md).
 
 [Arc](arc.md) combines two motion scores on fixed cameras. Use `--arc` for all collision reports or `--arc --verified-only` for the stricter grade. Review the [per-camera counts](../benchmarks/RESULTS-0.21.0.md) before enabling notifications.
 

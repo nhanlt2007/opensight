@@ -1,4 +1,4 @@
-# OpenSight · v0.22.0
+# OpenSight · v0.23.0
 
 ![Real highway video with radar, estimated ground velocities and two-second forecasts](assets/demo_preview.gif)
 
@@ -12,28 +12,30 @@ The GIF uses **review** on ordinary UA-DETRAC highway traffic. A red candidate i
 
 [Tiếng Việt](docs/vi.md) · [Benchmarks and failures](benchmarks/RESULTS.md) · [Guard](docs/guard.md) · [Rust API](docs/core.md) · [Security](SECURITY.md)
 
-## What changed in 0.22.0
+## What changed in 0.23.0
 
-[Consensus](docs/consensus.md) checks whether two motion models agree on a closing vehicle pair. It also tracks a strong detection into partial occlusion using optical flow and a fresh detector observation. The mode is optional. The default guard stays unchanged.
+[Sustained](docs/sustained.md) checks whether two vehicles keep closing when motion models disagree. It also looks for a second observation of vehicles moving in opposite directions. The mode is optional. The default guard is unchanged.
 
-**Fewer false alarms came at a substantial cost in early warnings.** No tested setting met all three targets.
+**Two more early warnings, one fewer correct top pair.** Sustained missed 35 of 51 development events before onset. It did not meet the 60% early recall target.
 
-| Fixed-camera guarded | Arc | Consensus |
+| Fixed-camera guarded | Consensus | Sustained |
 |---|---:|---:|
-| New Carmel controls flagged | 35/72 | 4/72 |
-| Earlier Carmel controls flagged | 23/55 | 1/55 |
-| Early roundabout warnings | 37/51 | 14/51 |
-| Correct early pair at later marks | 4/19 | 3/19 |
-| Additional CCTV crashes localized before impact | 8/20 | 10/20 |
-| ID switches on 1,500 additional UA-DETRAC frames | 25 | 21 |
+| New Carmel controls flagged | 3/90 | 9/90 |
+| Early roundabout warnings | 14/51 | 16/51 |
+| Warnings at least one second early | 3/51 | 5/51 |
+| Correct early pair at later marks | 3/19 | 2/19 |
+| Correct side-impact region and pair | 4/15 | 4/15 |
+| ID switches on 1,500 additional tracking frames | 12 | 11 |
 
-The 51 development events include near misses. Any report in the 1.5 seconds before onset qualifies for the timing count. The 72 new controls come from three previously seen cameras. The 20 additional crashes share source material with earlier recordings. [Measurements and limitations](benchmarks/RESULTS.md) include the stricter notification filter and the per-camera breakdown.
+Adding `--confirm-pair` to Sustained reduced flagged controls to **1/90** and early warnings to **8/51** in a separate replay.
 
-On Apple M5 Pro, Consensus processed 11,558 frames at **87.46637677496474 pooled FPS**. Only 26/51 files exceeded 60 FPS. The measurement covers decode through reporting and excludes rendering and export.
+The 51 events include near misses. Any collision report within 1.5 seconds before onset counts for timing. The new control windows come from three familiar cameras. See the [per-camera results and errors](benchmarks/RESULTS.md).
+
+On Apple M5 Pro, Sustained processed 11,558 frames at **77.74121975805915 pooled FPS**. Only 21/51 files exceeded 60 FPS. This covers decode through reporting, excluding rendering and export.
 
 ```sh
+opensight guard --source traffic.mp4 --sustained --fast --jsonl runs/sustained.jsonl
 opensight guard --source traffic.mp4 --consensus --fast --jsonl runs/consensus.jsonl
-opensight guard --source traffic.mp4 --arc --fast --jsonl runs/arc.jsonl
 ```
 
 **Research only.** Do not rely on warnings for driving or vehicle control.
@@ -43,7 +45,7 @@ opensight guard --source traffic.mp4 --arc --fast --jsonl runs/arc.jsonl
 Use a fresh Python 3.12 or 3.13 virtual environment with stable Rust and a native linker. One-time preparation downloads and verifies the upstream checkpoints, then exports two CPU graphs.
 
 ```sh
-git clone --branch v0.22.0 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.23.0 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m venv .venv
 source .venv/bin/activate
@@ -182,6 +184,7 @@ python -m benchmarks.real.anticipation_report
 python -m benchmarks.real.converge_report
 python -m benchmarks.real.arc_report
 python -m benchmarks.real.consensus_report
+python -m benchmarks.real.sustained_report
 python -m benchmarks.real.advance_report
 cargo clippy --locked --all-targets -- -D warnings
 python benchmarks/motion.py

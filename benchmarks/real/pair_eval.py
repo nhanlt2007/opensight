@@ -42,6 +42,7 @@ def replay(
     converge=False,
     arc=False,
     consensus=False,
+    sustained=False,
     control_duration=6,
     observe=None,
 ):
@@ -73,6 +74,7 @@ def replay(
             converge=converge,
             arc=arc,
             consensus=consensus,
+            sustained=sustained,
         )
         if visibility and not legacy_pairs
         else MetricSession(fps, detector, depth, legacy_pairs=True)

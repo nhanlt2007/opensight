@@ -68,6 +68,8 @@ def run(args):
         labels = {Path(r["path"]).name: r for r in rows(args.metadata / "metadata-real.csv")}
         marks = {r["clip"]: r for r in rows(root / "anchors.csv")}
         plan = rows(root / "manifest.csv")
+        if args.impacts_only:
+            plan = [item for item in plan if item["type"] != "single"]
     elif args.group == "hwid":
         plan = rows(root / "hwid.csv")
     else:
@@ -141,14 +143,19 @@ if __name__ == "__main__":
     p.add_argument("output", type=Path)
     p.add_argument(
         "--policy",
-        choices=("consensus", "arc", "converge", "anticipate", "junction"),
+        choices=("sustained", "consensus", "arc", "converge", "anticipate", "junction"),
         required=True,
     )
     p.add_argument("--v20", action="store_true", help="Use the v0.20 evaluation manifests")
+    p.add_argument(
+        "--impacts-only", action="store_true", help="Skip single-vehicle control openings"
+    )
     p.add_argument("--metadata", type=Path)
     p.add_argument("--index", type=int, default=0)
     p.add_argument("--count", type=int, default=1)
     args = p.parse_args()
     if not 0 <= args.index < args.count or args.group == "crash" and not args.metadata:
         p.error("Check shard or metadata")
+    if args.impacts_only and args.group != "crash":
+        p.error("--impacts-only requires crash")
     run(args)
