@@ -134,16 +134,29 @@ def traffic(
 
 
 def transfer():
-    files = manifest(ROOT / "additional.csv", 24)
+    tad(ROOT, VERSIONS)
+    accident(ROOT, ROOT, VERSIONS)
+    side_regression()
+
+
+def tad(root, versions, exclude=()):
+    files = manifest(root / "additional.csv", 24)
     prior = [
         r
-        for key in ("v16/screen", "v17/screen", "v16/tad", "v20/additional", "v21/additional")
+        for key in (
+            "v16/screen",
+            "v17/screen",
+            "v16/tad",
+            "v20/additional",
+            "v21/additional",
+            *exclude,
+        )
         for r in rows(ROOT.parent / (key + ".csv"))
     ]
     for key in ("path", "sha256"):
         assert {r[key] for r in files.values()}.isdisjoint(r[key] for r in prior)
     ref = {}
-    for version, batch in paired(files, "additional"):
+    for version, batch in paired(files, "additional", root, versions):
         c = Counter()
         for name, r in batch.items():
             n = int(r["frames"])
@@ -159,8 +172,6 @@ def transfer():
                 )
             c.update(n=1, frames=n, flags=int(bool(events)))
         print("TAD", version, dict(c))
-    accident(ROOT, ROOT, VERSIONS)
-    side_regression()
 
 
 def accident(root, inputs, versions):
@@ -205,8 +216,11 @@ def side_regression():
         print("Side regression", version, dict(c))
 
 
-def overlap(root=ROOT, versions=VERSIONS, start=1251):
-    for stem, first, folder in (("later", start, root), ("earlier", 751, root.parent / "v20")):
+def overlap(root=ROOT, versions=VERSIONS, start=1251, *, earlier=True):
+    windows = [("later", start, root)]
+    if earlier:
+        windows.append(("earlier", 751, root.parent / "v20"))
+    for stem, first, folder in windows:
         plan = manifest(folder / "later.csv", 12)
         successes = defaultdict(set)
         ref = {}

@@ -152,6 +152,11 @@ def main(argv=None):
         help="Experimental fixed-camera event recovery (more false alarms)",
     )
     g.add_argument(
+        "--persistence",
+        action="store_true",
+        help="Experimental fixed-camera guard with hard-negative training and pair history",
+    )
+    g.add_argument(
         "--sustained",
         action="store_true",
         help="Experimental fixed-camera guard with sustained approach recovery",
@@ -235,38 +240,20 @@ def main(argv=None):
         p.error(f"{flag} requires fixed-camera guarded with social and participants enabled")
     if a.verified_only and not (a.anticipate or a.arc):
         p.error("--verified-only requires --anticipate or --arc")
-    if (
-        a.sustained
-        or a.consensus
-        or a.arc
-        or a.converge
-        or a.anticipate
-        or a.junction
-        or a.selective
-        or a.advance
-        or a.temporal
-        or a.recovery
-        or a.v12
-        or a.roundabout
-    ) and (
-        (
-            sum(
-                (a.sustained, a.consensus, a.arc, a.converge, a.junction, a.anticipate, a.selective)
-            )
-            > 1
-        )
-        or (
-            (
-                a.sustained
-                or a.consensus
-                or a.arc
-                or a.converge
-                or a.anticipate
-                or a.junction
-                or a.selective
-            )
-            and (a.advance or a.roundabout or a.temporal or a.recovery or a.v12)
-        )
+    fixed_modes = (
+        a.persistence,
+        a.sustained,
+        a.consensus,
+        a.arc,
+        a.converge,
+        a.junction,
+        a.anticipate,
+        a.selective,
+    )
+    historical = (a.advance, a.roundabout, a.temporal, a.recovery, a.v12)
+    if (any(fixed_modes) or any(historical)) and (
+        sum(fixed_modes) > 1
+        or (any(fixed_modes) and any(historical))
         or (a.advance and (a.temporal or a.recovery or a.v12))
         or (a.temporal and (a.recovery or a.v12))
         or (a.recovery and a.v12)
@@ -282,7 +269,7 @@ def main(argv=None):
         or a.policy != "guarded"
     ):
         p.error(
-            "Select --v12 or --roundabout or --recovery or --temporal or --advance or --selective or --junction or --anticipate or --converge or --arc or --consensus or --sustained with fixed-camera guarded and no other compatibility flags"
+            "Select --v12 or --roundabout or --recovery or --temporal or --advance or --selective or --junction or --anticipate or --converge or --arc or --consensus or --sustained or --persistence with fixed-camera guarded and no other compatibility flags"
         )
     if a.v11 and (
         a.v10
@@ -371,6 +358,7 @@ def main(argv=None):
             arc=a.arc,
             consensus=a.consensus,
             sustained=a.sustained,
+            persistence=a.persistence,
             converge=a.converge,
             anticipate=a.anticipate,
             verified_only=a.verified_only,

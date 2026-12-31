@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "opensight"
-version = "0.23.0"
+version = "0.24.0"
 description = "Self-supervised open-world vision and conformal trajectory prediction with Rust"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -16,6 +16,7 @@ video = ["torch>=2.6", "torchvision>=0.21", "requests>=2.32", "pillow>=10", "ope
 train = ["pillow>=10", "requests>=2.32", "torch>=2.6", "opencv-python>=4.9", "numpy>=1.26"]
 vision = ["open_clip_torch>=3.0,<5", "timm>=1.0.15", "torch>=2.6", "torchvision>=0.21", "transformers>=5.0,<6", "pillow>=10", "safetensors>=0.5"]
 evaluation = ["scipy>=1.11"]
+ranking = ["scikit-learn>=1.5"]
 compare = ["scipy>=1.11", "ultralytics>=8.4,<9", "lap>=0.5.12"]
 realtime = ["onnxruntime>=1.20,<2", "onnx>=1.17,<2", "onnxscript>=0.3", "ultralytics>=8.4,<9", "imageio-ffmpeg>=0.5", "requests>=2.32", "numpy>=1.26", "opencv-python>=4.9", "pillow>=10"]
 
@@ -31,7 +32,7 @@ python-source = "python"
 module-name = "opensight._core"
 features = ["pyo3/extension-module"]
 profile = "release"
-include = ["python/opensight/arc.json", "python/opensight/converge.json", "python/opensight/selective.json", "python/opensight/advance.json", "python/opensight/recovery.json", "python/opensight/circulation.npz", "python/opensight/interactions.json", "python/opensight/attribution.json", "python/opensight/viewpoint.json", "python/opensight/encounter.json", "python/opensight/approach.json", "python/opensight/pair.json", "python/opensight/conflict.onnx", "python/opensight/context.onnx", "python/opensight/braking.onnx", "python/opensight/road.onnx"]
+include = ["python/opensight/margin.json","python/opensight/arc.json", "python/opensight/converge.json", "python/opensight/selective.json", "python/opensight/advance.json", "python/opensight/recovery.json", "python/opensight/circulation.npz", "python/opensight/interactions.json", "python/opensight/attribution.json", "python/opensight/viewpoint.json", "python/opensight/encounter.json", "python/opensight/approach.json", "python/opensight/pair.json", "python/opensight/conflict.onnx", "python/opensight/context.onnx", "python/opensight/braking.onnx", "python/opensight/road.onnx"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

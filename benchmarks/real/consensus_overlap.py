@@ -1,4 +1,4 @@
-"""Compare both policies on the 12 high-overlap UA-DETRAC windows in v22."""
+"""Compare both policies on the 12 high-overlap UA-DETRAC windows for a selected release."""
 
 import argparse
 import csv
@@ -20,11 +20,21 @@ def fingerprint(path, first=1251):
     return digest.hexdigest()
 
 
-def run(folder, output, earlier=False, *, v23=False):
-    first = 751 if earlier else 1401 if v23 else 1251
-    root = ROOT.parent / "v20" if earlier else ROOT.parent / "v23" if v23 else ROOT
+def run(folder, output, earlier=False, *, v23=False, v24=False):
+    first = 751 if earlier else 1526 if v24 else 1401 if v23 else 1251
+    root = (
+        ROOT.parent / "v20"
+        if earlier
+        else ROOT.parent / "v24"
+        if v24
+        else ROOT.parent / "v23"
+        if v23
+        else ROOT
+    )
     policies = (
-        (("consensus", "v22"), ("sustained", "v23"))
+        (("sustained", "v23"), ("persistence", "v24"))
+        if v24
+        else (("consensus", "v22"), ("sustained", "v23"))
         if v23
         else (("arc", "v21"), ("consensus", "v22"))
     )
@@ -65,6 +75,8 @@ if __name__ == "__main__":
     p.add_argument("folder", type=Path)
     p.add_argument("output", type=Path)
     p.add_argument("--earlier", action="store_true")
-    p.add_argument("--v23", action="store_true")
+    versions = p.add_mutually_exclusive_group()
+    versions.add_argument("--v24", action="store_true")
+    versions.add_argument("--v23", action="store_true")
     args = p.parse_args()
-    run(args.folder, args.output, args.earlier, v23=args.v23)
+    run(args.folder, args.output, args.earlier, v23=args.v23, v24=args.v24)

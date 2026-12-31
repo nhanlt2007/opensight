@@ -1,124 +1,121 @@
-# OpenSight 0.23.0 · Repeated approaches on fixed cameras
+# OpenSight 0.24.0 · Persistent pair ranking
 
-[Previous results](RESULTS-0.22.0.md) · [How the policy works](../docs/sustained.md) · [Measurements](real/v23) · [Offline audit](real/sustained_report.py)
+[Previous results](RESULTS-0.23.0.md) · [Policy and training](../docs/persistence.md) · [Per-input tables](real/v24) · [Offline audit](real/persistence_report.py)
 
-**Sustained recovered two early warnings but lost one correct top pair.** It also increased Carmel control flags from 3/90 to 9/90. It missed 35 of 51 development events before onset. The new policy remains optional. Choose `--consensus` for the 0.22 comparison and `--sustained` for 0.23. Both use fixed-camera guarded mode, participants and social cues. Each input starts a fresh session. Counts include collision reports before notification cooldown. The default guard and Rust tracker are unchanged.
+**A better top pair did not translate to more early warnings.** On 51 development events Persistence missed 39 before onset. It lost four hits and gained none. On the 19 marked events, one correct pair moved into first place. The new policy is opt-in. Default guard behavior and the Rust API are unchanged.
 
-## Carmel controls
+Both columns use fixed-camera guarded mode with participants and social cues. We compare `--sustained` and `--persistence` before notification cooldown and without `--confirm-pair`. Each input starts a fresh session. The code, models and evaluation manifests were hashed before the new replays. No policy met all the targets.
 
-Both policies processed 21,200 frames in 106 previously unused time windows from three **known** cameras. [Overhead Traffic Anomalies](https://huggingface.co/datasets/ssweetigrid/overhead-traffic-anomalies/tree/c91511d7a1a8b9eb2293dd0fc2ece166d95010d8) is by H. Lichtenberg, Starwit Technologies GmbH, 2025, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Each interval has 200 frames at 320×180 with original timestamps near 10 Hz. The 90 controls span 1,833,289 ms. Any collision report flags the entire control once. Unlabeled hazards are possible.
+## Carmel control windows
 
-| Control windows flagged | Consensus | Sustained |
+| Control windows flagged | Sustained | Persistence |
 |---|---:|---:|
 | Monon / Elm | 1/30 | 1/30 |
-| Rangeline / 116th | 0/30 | 6/30 |
-| Rangeline / Medical | 2/30 | 2/30 |
-| All three sites | 3/90 | 9/90 |
-| After screening possible repeats | 3/83 | 9/83 |
-| Individual reports | 5 | 11 |
+| Rangeline / 116th | 5/30 | 3/30 |
+| Rangeline / Medical | 0/30 | 0/30 |
+| All new windows | 6/90 | 4/90 |
+| Excluding possible visual repeats | 6/80 | 4/80 |
+| Individual reports on all new windows | 12 | 9 |
+| Earlier control windows replayed | 9/90 | 3/90 |
 
-Sustained flagged 9/90 controls (10.00%). The descriptive 95% Wilson interval is 5.35% to 17.92%. The pooled target requires at most four flagged controls. At each individual site it permits at most one out of 30.
+The sample rate fell from 6.67% to **4.44%**. Persistence cleared four previous flags and added two. The 95% Wilson interval for 4/90 is 1.74%–10.88%. The result reaches the pooled target only before screening. Removing ten possible repeats gives exactly 5%, and Rangeline / 116th remains at 10%. On the separate prior cohort the policy cleared five flags at Rangeline / 116th and one at Rangeline / Medical, with no new flags.
 
-The [manifest](real/v23/carmel.csv) fixes the inputs. For each site, shuffle candidate indices with seed 2323 and prefer previously unused shards. Controls start from every thousandth index row beginning at 850 as candidate centers. Keep 100 frames before and 100 starting at the center, in one shard, with no gap above 250 ms. Exclude anomalies within 16 seconds of a control center. Require at least 60 seconds between centers at the same site, including samples from 0.17–0.22. Each camera/shard combination appears once, 24 of 106 are new. The digest includes JPEG data and timestamps.
+The primary test uses 90 additional 200-frame intervals totaling 1,830,791 ms from [Overhead Traffic Anomalies](https://huggingface.co/datasets/ssweetigrid/overhead-traffic-anomalies/tree/c91511d7a1a8b9eb2293dd0fc2ece166d95010d8), H. Lichtenberg, Starwit Technologies GmbH, 2025, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Frames are 320×180 at approximately 10 Hz with original timestamps. A control counts once if it receives any collision report. Unlabeled hazards remain possible. Fewer than 5% permits at most four flags in 90 windows, or one per site in 30. The descriptive intervals assume independent trials, which repeated sites may violate.
 
-The [visual repeat check](real/arc_screen.py) used 48×27 grayscale thumbnails from 270 TAU MP4 files. Seven controls had a mean absolute difference below two over up to five aligned frames. Both the full and screened results are shown. This cannot exclude all shared footage. Wilson intervals are descriptive because windows at the same site may be correlated.
+The [manifest](real/v24/carmel.csv) fixes the windows. At each camera shuffle every thousandth index starting at 550 with seed 2424. Prefer unused shards, exclude anomalies within 16 seconds and keep centers at least 60 seconds from each other and all 0.17–0.23 centers. Take 100 frames before and 100 starting at the center from a single shard. Reject gaps over 250 ms. The SHA-256 digest covers timestamps and compressed JPEGs.
 
-The sampling rules left no eligible label 18 or 19 windows. On 16 additional label 17 near cutoffs, Consensus reported 2/16 and Sustained 1/16 in the 1.5 seconds before the label. In the same interval before arbitrary control centers the counts were 1/90 and 2/90. A near cutoff is a separate event category with no labeled impact.
+All three cameras and all 90 camera/shard combinations have been used before. The test intervals have new timestamps. A [repeat screen](real/arc_screen.py) compared 48×27 grayscale thumbnails with 270 earlier TAU recordings. A mean absolute difference below two over up to five aligned frames marks a possible repeat. This check cannot rule out all shared footage. **These results do not establish performance on new cameras.**
 
-### Stricter notifications
+The new [paired runner](real/persistence_eval.py) decodes each frame once and shares the identical vision and tracking stage. Decision histories remain separate. Three windows also ran in two independent full sessions to check notification times and participant IDs. The earlier 90 inputs ran again with Persistence and use saved Sustained results. We inspected nine earlier false alarms while designing the policy. The earlier cohort is a regression check.
 
-All six additional control flags occurred at Rangeline / 116th. After observing the raw results, we replayed all 43 inputs with collision reports through the existing `--sustained --confirm-pair` filter. The replay checked 10,674 frames for identical raw report times, IDs and projected participants. The filter cannot create alerts on negative inputs. It needs three reports spanning 0.16–0.40 seconds with at least two direct observations.
+## Early warnings on Roundabout-TAU
 
-Only **1/90 controls** remained flagged (Monon / Elm). Early warnings fell to **8/51**. This secondary comparison uses the same footage. The throughput figures below use the unfiltered policy.
+[Roundabout-TAU](https://huggingface.co/datasets/yl4300/Roundabout-TAU/tree/489ae6e697cc7423b9c7fc53348e6bb4ae693536) category C includes near misses. The [51 development events](real/v14/holdout.csv) have informed model selection and thresholds across releases. They were excluded from forest training. They cannot measure independent crash recall. The data available for this release did not provide another labeled roundabout crash cohort.
 
-## Roundabout warnings
+An early hit counts any collision report in **[onset − 1.5 s, onset)**. Lead is onset minus the first qualifying report time. It is possible to count a timing hit for the wrong pair. The separate pair score requires the two IDs with the highest early evidence to match [later point marks](real/v14/anchors.csv) in either order. Missing predictions count against the total.
 
-[Roundabout-TAU](https://huggingface.co/datasets/yl4300/Roundabout-TAU/tree/489ae6e697cc7423b9c7fc53348e6bb4ae693536) category C includes near misses. The [51 events](real/v14/holdout.csv) and 72 older Carmel controls from 0.20 informed development. The historical filename “holdout” is retained for compatibility. The current test does not establish independent crash recall. Policy code and manifests were hashed before the new evaluations. No new crash camera cohort was available.
-
-An early hit is any report during **[onset − 1.5 s, onset)**. Lead is onset minus the first qualifying report time. Even a report about an unrelated pair can count. For the marked subset, the highest-scoring early pair must also match two later point annotations in either order. Missing alerts count as misses.
-
-| Metric | Consensus | Sustained |
+| Measure | Sustained | Persistence |
 |---|---:|---:|
-| Early warning | 14/51 | 16/51 |
-| Lead ≥0.5 s | 9/51 | 11/51 |
-| Lead ≥1.0 s | 3/51 | 5/51 |
-| Any report from 1.5 s before onset through event end | 26/51 | 27/51 |
-| Correct early top pair at later marks | 3/19 | 2/19 |
-| First 3 s flagged when onset ≥5 s | 3/24 | 4/24 |
-| Separate B/D openings flagged | 0/34 | 0/34 |
-| Category A recordings flagged | 1/66 | 3/66 |
+| Early hit | 16/51 | 12/51 |
+| At least 0.5 s lead | 11/51 | 8/51 |
+| At least 1 s lead | 5/51 | 4/51 |
+| Report from 1.5 s before onset through event end | 27/51 | 28/51 |
+| Vehicle contact description subset | 9/17 | 8/17 |
+| Conflict description subset | 6/28 | 4/28 |
+| First 3 s flagged when onset ≥5 s | 4/24 | 6/24 |
+| B/D opening flagged | 0/34 | 2/34 |
+| A recording flagged | 3/66 | 3/66 |
 
-The gains were Car-Car-PE-Gray-96TH-10-31-25 and Car-Rndbt-Rangeline-136TH-1-2-26. Neither adds a verified early pair. In CarR3, a new single high-scoring candidate displaced the correct pair from the top rank. Using the separate [review tool](real/pair_review.py) after inspecting that failure restored the marked count to 3/19. Both policies then made seven selections. This secondary analysis requires a supplied onset and is excluded from the live results.
+The remaining descriptions are five single-vehicle events (1/5 to 0/5) and one cyclist event (0/1 in both). The four losses were Car-Car-PE-Gray-96TH-10-31-25, Car-Rndbt-Rangeline-136TH-1-2-26, RangelineS116thSt_av_277_18_3 and RangelineSMedicalDr_av_293_18_3. A later alert cannot recover a lost early hit.
 
-## Overlap and tracking
+### What went wrong on the 19 marked events
 
-Both versions ran on [UA-DETRAC](https://huggingface.co/datasets/abhineet123/ua_detrac/tree/72045f434a646e6dc9b04e251a4108705cdfa5bf) test frames 1401–1525 at 960×540. The [12 sequences](real/v23/later.csv) with the most annotated overlaps among 17 eligible sequences provided 1,500 new frames from familiar cameras. An overlap covers at least 20% of the smaller box. Matching requires IoU ≥0.5. An episode has at least two consecutive overlapping frames and both vehicles labeled immediately before and after. Missing tracks count against continuity.
-
-| Additional frames | Consensus | Sustained |
+| Mutually exclusive outcome | Sustained | Persistence |
 |---|---:|---:|
-| Matched vehicle boxes | 14,376/18,729 | 14,395/18,729 |
-| Both vehicles matched during overlap | 3,161/6,848 | 3,176/6,848 |
-| Both IDs stable from previous frame | 3,072/6,848 | 3,085/6,848 |
-| ID switches within 0.5 s | 12 | 11 |
-| Both IDs present at entry | 32/56 | 32/56 |
-| Same IDs at exit | 18/56 | 18/56 |
-| Both IDs uninterrupted | 17/56 | 17/56 |
-| Collision reports on tracking footage | 0 | 1 |
+| No pair of tracked boxes matches both marks | 4 | 4 |
+| Matching boxes available, no early pair | 9 | 9 |
+| Early pairs miss the marks | 3 | 3 |
+| Correct early pair ranked below another pair | 1 | 0 |
+| Correct early pair ranked first | 2 | 3 |
 
-In the 751–875 regression, both kept 53/164 pairs at exit and 47/164 uninterrupted. Switches fell from 26 to 25. These are overlap proxies. Continuity at exit did not improve on either set.
+The 19 marks are approximate and retrospective. The test checks consistency with those marks and cannot establish who caused a crash. The forest was trained with **event-level** supervision. A pair near onset can be unrelated to the labeled event. Better direct pair labels and continuity across occlusion remain open problems.
 
-## CCTV impact checks
+## Independent file sample and side-impact regression
 
-[ACCIDENT](https://www.kaggle.com/datasets/picekl/accident) supplies timestamps and impact rectangles. Localization requires a warning inside that rectangle during the last 1.5 seconds before impact. Processing stops before the impact frame. The [20 clips](real/v22/manifest.csv) and [24 side impacts](real/v20/manifest.csv) are regressions. Neither set is a new independent crash test.
-
-| Check | Consensus | Sustained |
+| Check | Sustained | Persistence |
 |---|---:|---:|
-| Any early report on 20 clips | 11/20 | 11/20 |
-| Correct time and region | 10/20 | 10/20 |
-| T-bone subset localized | 10/18 | 10/18 |
-| Head-on subset localized | 0/2 | 0/2 |
-| Prior side impacts localized | 8/24 | 8/24 |
-| Correct region and pair on marked side impacts | 4/15 | 4/15 |
+| New TAD accident files with any report, 12,101 frames | 9/24 | 7/24 |
+| Earlier side impacts localized before impact | 8/24 | 8/24 |
+| Correct pair and region at the later marks | 4/15 | 4/15 |
 | Correct at both marks with region | 3/13 | 3/13 |
 
-The side cohort has 17 T-bones and seven sideswipes. The [point marks](real/v20/anchors.csv) permit ID swaps within a pair and lack independent human verification. Retrospective review reduced the joint result to 3/15 for both policies.
+The [TAD benchmark](https://github.com/UnicomAI/UnicomBenchmark/tree/main/TADBench) includes video-level labels. We sampled 24 files using seed 2424 from 77 remaining accident videos in its training partition. Paths and SHA-256 digests are disjoint from all earlier TAD screens and evaluations. We count any report anywhere in the recording. A report could follow the crash or refer to another vehicle. No impact time or participant identity is inferred from this file label.
 
-We also tested the first three seconds of [19 more single-vehicle recordings](real/v23/manifest.csv) with impacts at least five seconds into the file. Both flagged 1/19 openings on 1,039 frames, with 12 individual reports for Consensus and 11 for Sustained. These clips have new filename stems. Seventeen share an 11-character source prefix with earlier data. The other two prefixes are new, which does not prove camera independence. These openings measure nuisance alerts only.
+For the [24 earlier ACCIDENT side impacts](real/v20/manifest.csv), processing stopped before the [annotated impact frame](https://www.kaggle.com/datasets/picekl/accident). A localized warning must fall inside the supplied rectangle in the final 1.5 seconds. Seventeen clips show T-bones and seven show sideswipes. We use the [existing point marks](real/v20/anchors.csv) for pair identity, including a second time on 13 clips. The marks lack independent human verification. Sustained uses the published 0.23 side results.
+
+## Tracking through overlap
+
+Both policies processed [1,500 more frames](real/v24/later.csv) from [UA-DETRAC](https://huggingface.co/datasets/abhineet123/ua_detrac/tree/72045f434a646e6dc9b04e251a4108705cdfa5bf) at 960×540. Frames 1526–1650 were new time ranges on known cameras. We selected the 12 highest overlap counts from 13 eligible test sequences by annotations. An overlap covers at least 20% of the smaller marked box. Matching requires IoU ≥0.5. An episode spans at least two consecutive overlapping frames with both vehicles labeled immediately before and after.
+
+The underlying tracker is unchanged. Both versions matched 12,547/15,693 vehicle boxes and 2,333/3,938 overlapping pairs. Both maintained stable IDs on 2,256/3,938 overlapping pair frames and incurred 17 ID switches within 0.5 seconds. Of 33 episodes, 22 had both participants at entry, 17 preserved both IDs at exit and 12 kept them uninterrupted. Collision reports fell from three to one on these tracking sequences. This is a tracking check without crash labels.
 
 ## CPU throughput
 
-Apple M5 Pro, 15 physical cores, macOS 27.3.1, CPython 3.13.14. Four detector threads, one OpenCV thread, one-frame prefetch and parallel depth. Inputs are resized to at most 1280 pixels wide. Timing includes decode, resize, detection, flow, depth, tracking and report creation. Model startup, HUD, encoding, output and notifications are excluded. Pooled FPS divides total frames by the sum of elapsed seconds. The two runs occurred at different times under uncontrolled host load.
+Apple M5 Pro, 15 physical cores, macOS 27.3.1, CPython 3.13.14. The runs used one OpenCV thread, four detector threads, one-frame prefetch and parallel depth. Inputs were resized to at most 1280 pixels wide. The timer includes decode, resize, detection, optical flow, depth, tracking and report generation. Model startup, HUD, export, notifications and file output are excluded. Pooled throughput divides total frames by total elapsed seconds. Separate passes ran under uncontrolled host load.
 
-| Policy | Frames | Elapsed ns | Pooled FPS | Files over 60 FPS | Steps over 1/60 s |
+| Policy | Frames | Elapsed ns | Pooled FPS | Files above 60 FPS | Steps over 1/60 s |
 |---|---:|---:|---:|---:|---:|
-| Consensus | 11558 | 136170562619 | 84.87884442644803 | 29/51 | 2483 |
-| Sustained | 11558 | 148672738040 | 77.74121975805915 | 21/51 | 3485 |
+| Sustained | 11,558 | 127749540793 | 90.47390642858042 | 25/51 | 2203 |
+| Persistence | 11,558 | 135375349167 | 85.37743445257503 | 28/51 | 2332 |
 
-For 128 objects the Rust metric tracker ran at 7219.351066249422 FPS before and 6089.4254042546245 FPS after, taking the median of three 600-step runs. This measures tracking only. The implementation is unchanged.
+The Rust metric tracker at 128 objects measured 6988.081372993071 FPS before and 6862.645208425626 FPS after (median of three 600-step runs). This tracker-only test excludes vision and policy scoring. The Rust implementation is unchanged.
 
-In a separate 200-frame demo with the review policy during concurrent test runs, MP4 processing reached 33.33070506836076 FPS and combined MP4 and GIF export reached 21.668261089545172 FPS. The headline guard timing does not describe rendering speed.
+A separate 200-frame review-mode demo ran concurrently with other tests. MP4 processing reached 26.44434436356074 FPS, and combined MP4 and GIF export reached 17.342032179569518 FPS. The guard throughput does not describe rendering speed.
 
-## Reproduce
+## Training and reproduction
 
-Use `python -m benchmarks.real.sustained_report` from the checkout to audit the saved CSVs with the standard library. CI also checks the earlier results. For inference prepare the [models](../README.md#run-the-radar) and follow the [input layout](RESULTS-0.22.0.md#reproduce). Supply all TAU inputs together in data/round and the OTA archives in data/ota. Use data/later for the 0.23 windows and data/earlier for the 0.20 windows, each with annotations.csv and the original numbered JPEG files per sequence. Put all 63 ACCIDENT videos in data/accident and metadata-real.csv in data/metadata. Source data and weights retain their own licenses. No test footage is included in the release archive.
+The archived Arc feature cache reproduced its original 600-tree model byte for byte. The [new fit](../train/train_margin.py) added 72 older controls from 0.20 and upweighted 661 hard negatives. The 490 inputs produced 53,867 candidate rows, including 2,531 positives by event time. The exported Rust forest was checked against Python on every training row with absolute tolerance 1e−10.
+
+Run `python -m benchmarks.real.persistence_report` from the checkout for a standard-library audit of the committed tables. To rerun inference, prepare the [models](../README.md#run-the-radar), [training data](../docs/persistence.md) and [input layout](RESULTS-0.23.0.md#reproduce). Supply the new JPEG ranges and annotations in data/later, the 24 earlier ACCIDENT side impacts in data/accident and the original TAD archive at data/tad.zip. Dataset and model licenses apply separately. No test footage is distributed in the benchmark archive.
 
 ```sh
 mkdir -p runs
+python -m benchmarks.real.selective_data data/windows --archives data/ota --v24
 python -m benchmarks.real.selective_data data/windows --archives data/ota --v23
-python -m benchmarks.real.arc_screen data/windows runs/thumbs runs/nearest.csv --prior data/round --v23
-python -m benchmarks.real.consensus_eval carmel data/windows runs/carmel_results.csv --v23
-python -m benchmarks.real.consensus_eval accident data/accident runs/accident_results.csv --metadata data/metadata --v23
-python -m benchmarks.real.consensus_eval single data/accident runs/single_results.csv --metadata data/metadata --v23
-python -m benchmarks.real.consensus_overlap data/later runs/later_results.csv --v23
-python -m benchmarks.real.consensus_overlap data/earlier runs/earlier_results.csv --earlier --v23
-python -m benchmarks.real.anticipation_eval crash data/accident runs/side_results.csv --metadata data/metadata --v20 --policy sustained --impacts-only
-python -m benchmarks.real.temporal_eval holdout data/round runs/holdout_v23.csv --version v23
-python -m benchmarks.real.temporal_eval openings data/round runs/openings_v23.csv --version v23
-python -m benchmarks.real.temporal_eval normal data/round runs/normal_v23.csv --version v23
-python -m benchmarks.real.converge_confirm data/windows data/round runs/confirmed.csv --v23
-python -m benchmarks.real.recovery_eval holdout data/round runs/speed_v22.csv --consensus --timing --fast
+python -m benchmarks.real.arc_screen data/windows runs/thumbs runs/nearest.csv --prior data/round --v24
+python -m benchmarks.real.persistence_eval data/windows runs/carmel_results.csv
+python -m benchmarks.real.persistence_eval data/windows runs/prior_results.csv --prior
+python -m benchmarks.real.persistence_eval data/windows runs/paired.csv --count 30 --index 0 --verify
+python -m benchmarks.real.consensus_overlap data/later runs/later_results.csv --v24
+python -m benchmarks.real.anticipation_eval crash data/accident runs/side_results.csv --metadata data/metadata --v20 --policy persistence --impacts-only
+python -m benchmarks.real.arc_transfer data/extra runs/additional.csv --prepare data/tad.zip --v24
+python -m benchmarks.real.arc_transfer data/extra runs/additional_results.csv --v24
+python -m benchmarks.real.temporal_eval holdout data/round runs/holdout_v24.csv --version v24
+python -m benchmarks.real.temporal_eval openings data/round runs/openings_v24.csv --version v24
+python -m benchmarks.real.temporal_eval normal data/round runs/normal_v24.csv --version v24
 python -m benchmarks.real.recovery_eval holdout data/round runs/speed_v23.csv --sustained --timing --fast
+python -m benchmarks.real.recovery_eval holdout data/round runs/speed_v24.csv --persistence --timing --fast
 python -m benchmarks.social runs
 ```
 
-Earlier TAU alert tables and the previous side-impact baseline come from 0.22. Both policies were timed again. On all additional inputs both processed raw footage. Use `--version v22` or `--policy consensus` to regenerate single-policy baselines. Sort by name and policy before comparing sharded outputs. Numeric differences across decoders and machines can affect threshold decisions.
+Use `--version v23` and `--policy sustained` for the archived single-policy TAU and side-impact baselines. Compare sharded outputs by filename and version. Hardware, preprocessing and decoder versions may affect threshold decisions.

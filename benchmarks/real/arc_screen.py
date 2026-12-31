@@ -41,7 +41,15 @@ def previous(folder, path, item):
 
 
 def run(args):
-    root = ROOT.parent / "v23" if args.v23 else ROOT.parent / "v22" if args.v22 else ROOT
+    root = (
+        ROOT.parent / "v24"
+        if args.v24
+        else ROOT.parent / "v23"
+        if args.v23
+        else ROOT.parent / "v22"
+        if args.v22
+        else ROOT
+    )
     args.cache.mkdir(parents=True, exist_ok=True)
     cv2.setNumThreads(1)
     media = {p.name: p for folder in args.prior for p in folder.glob("*.mp4")}
@@ -63,7 +71,7 @@ def run(args):
         w = csv.writer(f, lineterminator="\n")
         w.writerow(["name", "prior", "index", "mad", "sequence_mad"])
         for r in rows(root / "carmel.csv") + (
-            [] if args.v22 or args.v23 else rows(root / "events.csv")
+            [] if args.v24 or args.v22 or args.v23 else rows(root / "events.csv")
         ):
             folder = args.windows / r["name"]
             center = int(r["first"]) + 100
@@ -97,4 +105,5 @@ if __name__ == "__main__":
     versions = p.add_mutually_exclusive_group()
     versions.add_argument("--v22", action="store_true")
     versions.add_argument("--v23", action="store_true")
+    versions.add_argument("--v24", action="store_true")
     run(p.parse_args())

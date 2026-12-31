@@ -70,14 +70,16 @@ def sources():
     return items
 
 
-def fit(cache, out):
+def fit(cache, out, *, items=None, mine=False):
     from opensight._core import Forest
     from sklearn.ensemble import HistGradientBoostingClassifier
 
+    if items is None:
+        items = sources()
     data = np.array(
         [
             row
-            for item in sources()
+            for item in items
             for row in json.loads((cache / (item["sha256"] + ".json")).read_text())
         ]
     )
@@ -86,6 +88,16 @@ def fit(cache, out):
     # Include the projected contact point to learn common paths through a scene.
     cols = list(range(55))
     w = np.where(data[:, 0] == 1, 0.08, 1.0)
+    if mine:
+        from opensight.arc import model as arc_model
+
+        # Only confirmed control segments are eligible. Earlier portions of
+        # positive videos may contain genuine pre-event motion.
+        teacher = arc_model()
+        ordinary = np.flatnonzero((data[:, 0] == 0) & ~y)
+        hard = [i for i in ordinary if teacher.score(v[i].tolist()) >= -2.5]
+        w[hard] *= 4.0
+        print("Upweighted control pairs", len(hard))
     w[y] = w[~y].sum() / y.sum()
     model = HistGradientBoostingClassifier(
         max_iter=600,
@@ -94,7 +106,7 @@ def fit(cache, out):
         l2_regularization=1,
         learning_rate=0.085,
         early_stopping=False,
-        random_state=2121,
+        random_state=2424 if mine else 2121,
     )
     model.fit(v[:, cols], y, sample_weight=w)
     trees = [
@@ -121,7 +133,7 @@ def fit(cache, out):
     out.write_text(json.dumps({"bias": bias, "trees": trees}, separators=(",", ":")) + "\n")
     print(
         "files, samples, positive rows, trees, SHA256",
-        len(sources()),
+        len(items),
         len(y),
         int(y.sum()),
         len(trees),

@@ -1,6 +1,6 @@
 # Reviewing approaching vehicles on fixed cameras
 
-The experimental `--sustained` mode issues an early report when a pair keeps closing despite disagreement between two motion models. It can also delay warnings for vehicles travelling in opposite directions. The default guard and the Rust API are unchanged. Check the [paired results](../benchmarks/RESULTS.md) for misses and false alarms.
+The experimental `--sustained` mode issues an early report when a pair keeps closing despite disagreement between two motion models. It can also delay warnings for vehicles travelling in opposite directions. The default guard and the Rust API are unchanged. Check the [paired results](../benchmarks/RESULTS-0.23.0.md) for misses and false alarms.
 
 ## Run a recording
 

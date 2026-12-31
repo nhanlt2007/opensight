@@ -23,7 +23,9 @@ The default **guarded** policy [recovers short gaps with pixel motion](occlusion
 
 ### Crossing and overlap checks
 
-[Sustained](sustained.md) adds a fallback for pairs that keep closing and delays isolated warnings for nearly opposite motion. Use `--sustained` on a fixed camera. Check the [per-camera results](../benchmarks/RESULTS.md) before comparing alert rates.
+[Persistence](persistence.md) trains on difficult control examples and checks repeated pair observations on fixed cameras. Run with `--persistence`. Compare [earlier warnings and nuisance alerts](../benchmarks/RESULTS.md) on the same inputs.
+
+[Sustained](sustained.md) adds a fallback for pairs that keep closing and delays isolated warnings for nearly opposite motion. Use `--sustained` on a fixed camera. Check the [per-camera results](../benchmarks/RESULTS-0.23.0.md) before comparing alert rates.
 
 [Consensus](consensus.md) requires two motion models to support the same approaching pair in circulating traffic. Use `--consensus` alone for the 0.22 research policy, or add `--confirm-pair` for a second notification filter. This policy missed 37 of 51 development events before onset. See the [trade-off by camera](../benchmarks/RESULTS-0.22.0.md).
 

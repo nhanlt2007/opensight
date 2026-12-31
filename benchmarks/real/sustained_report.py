@@ -84,14 +84,14 @@ def changes():
     print("Early gains", sorted(hits[1] - hits[0]), "losses", sorted(hits[0] - hits[1]))
 
 
-def pair_audit():
+def pair_audit(root=ROOT, old=OLD, versions=VERSIONS, baseline_file="regression_results.csv"):
     marks = indexed(ROOT.parent / "v20/anchors.csv", "clip")
-    baseline = {r["clip"]: r for r in rows(OLD / "regression_results.csv") if r["type"]}
+    baseline = {r["clip"]: r for r in rows(old / baseline_file) if r["type"]}
     assert len(baseline) == 24
     tau = indexed(ROOT.parent / "v14/anchors.csv")
     for folder, version, batch in (
-        (OLD, "v22", baseline),
-        (ROOT, "v23", indexed(ROOT / "side_results.csv", "clip")),
+        (old, versions[0], baseline),
+        (root, versions[1], indexed(root / "side_results.csv", "clip")),
     ):
         assert batch.keys() == baseline.keys() == marks.keys()
         c = Counter()
