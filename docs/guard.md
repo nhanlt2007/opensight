@@ -23,7 +23,9 @@ The default **guarded** policy [recovers short gaps with pixel motion](occlusion
 
 ### Crossing and overlap checks
 
-[Converge](converge.md) uses motion history to filter alerts from fixed cameras. Run `opensight guard --source traffic.mp4 --converge --fast --jsonl runs/converge.jsonl` on a recording. Omit `--fast` for a live source. The filter missed 40 of 51 development events before onset. See [paired measurements](../benchmarks/RESULTS.md).
+[Arc](arc.md) combines two motion scores on fixed cameras. Use `--arc` for all collision reports or `--arc --verified-only` for the stricter grade. Review the [per-camera counts](../benchmarks/RESULTS.md) before enabling notifications.
+
+[Converge](converge.md) uses motion history to filter alerts from fixed cameras. Run `opensight guard --source traffic.mp4 --converge --fast --jsonl runs/converge.jsonl` on a recording. Omit `--fast` for a live source. The filter missed 40 of 51 development events before onset. See [paired measurements](../benchmarks/RESULTS-0.20.0.md).
 
 [Anticipate](anticipation.md) is an opt-in alternative for fixed cameras. Use `--anticipate` for both grades or add `--verified-only` to suppress the early grade. The more sensitive setting flagged 25 of 72 new control windows in Carmel. The stricter setting missed 47 of 51 development events before onset. See [measurements](../benchmarks/RESULTS-0.19.0.md).
 

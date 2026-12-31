@@ -31,9 +31,11 @@ class Episodes:
             self.open.setdefault(key, k)
 
 
-def run(folder, group, output, v19=False, v20=False):
+def run(folder, group, output, v19=False, v20=False, v21=False):
     runs = (
-        (("converge", "v20"),)
+        (("arc", "v21"),)
+        if v21
+        else (("converge", "v20"),)
         if v20
         else (("anticipate", "v19"),)
         if v19
@@ -77,7 +79,8 @@ if __name__ == "__main__":
     parser.add_argument("folder", type=Path)
     parser.add_argument("output", type=Path)
     versions = parser.add_mutually_exclusive_group()
+    versions.add_argument("--v21", action="store_true")
     versions.add_argument("--v20", action="store_true")
     versions.add_argument("--v19", action="store_true")
     args = parser.parse_args()
-    run(args.folder, args.group, args.output, args.v19, args.v20)
+    run(args.folder, args.group, args.output, args.v19, args.v20, args.v21)

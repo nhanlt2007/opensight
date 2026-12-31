@@ -1,0 +1,17 @@
+name,path,sha256,frames,fps,width,height
+video87.mp4,TAD-benchmark/train/accident_小于1M/video87.mp4,58f6db11b1db734040cce182e966dfad38782598084541b6fd3a5031236f7c07,165,24.0,640,368
+video191.mp4,TAD-benchmark/train/accident_大于1M小于5M/video191.mp4,00266af03553a4a433fa1c4a7826fcf042209cb10c9a39eac7270ae649edf2fc,190,25.0,1904,1080
+video118.mp4,TAD-benchmark/train/accident_大于1M小于5M/video118.mp4,2c3c653e2fede20d477d9a1f7a1dca52de740c4eb8268a7defecab053e494fa6,461,25.0,608,1080
+video195.mp4,TAD-benchmark/train/accident_小于1M/video195.mp4,84526fff67404dc6533022897a53dee9373f0e9e0ada73bd56306fd72c8b9af2,718,25.0,854,480
+video73.mp4,TAD-benchmark/train/accident_大于1M小于5M/video73.mp4,90474f405f30958c2df68fbaa1a53554b0eb5b2332198c39cd71a2e48d8385b3,396,25.0,1280,720
+video85.mp4,TAD-benchmark/train/accident_小于1M/video85.mp4,7fc2161aaf32ba7381e92f8ea55711f4a57fbfc6c4b30c7bdac31602da037627,417,30.0,720,396
+video81.mp4,TAD-benchmark/train/accident_小于1M/video81.mp4,49b714963674287656ee128fda90a65fe71779ea5ec2c9d7aa9252aef49cedde,146,25.0,1920,1080
+video70.mp4,TAD-benchmark/train/accident_小于1M/video70.mp4,65ad9d6fb1a37d1f619e493b67942c7044d8685a9d093baa9b0a544a4eb57394,247,29.0,832,480
+videox2_2.mp4,TAD-benchmark/train/accident_大于1M小于5M/videox2_2.mp4,ee76b20d5c98ddfe8bece67ef8af5d74dcce889de778f5e5951264b5ec055c5a,274,25.0,1280,720
+video178.mp4,TAD-benchmark/train/accident_小于1M/video178.mp4,8078017fa43d1c9e63988fe77f917affeb0c502aab57dcc8d211c172e32e6a33,317,30.0,852,480
+video114.mp4,TAD-benchmark/train/accident_大于1M小于5M/video114.mp4,81bcdc408184ddaef94397b347b76cde457f20778f5fde89e5c8c430e4585117,473,25.0,1280,720
+videox14_2.mp4,TAD-benchmark/train/accident_大于1M小于5M/videox14_2.mp4,ec0b2cdf79015fb4c2bd474ae898f7743b8060805f9282294687762c94fd2c1e,249,25.0,1920,1080
+video62.mp4,TAD-benchmark/train/accident_大于1M小于5M/video62.mp4,521c70ded19d96d59609dc4220d966f1c886e78f94776097f5ef24eeb889f52d,337,25.0,608,1080
+videox3_3.mp4,TAD-benchmark/train/accident_大于1M小于5M/videox3_3.mp4,d73f99a056dbd06087a08c7d27ac42c5aae175014f8702b6c43fd4564c3f73d1,799,25.0,1920,1080
+video166.mp4,TAD-benchmark/train/accident_小于1M/video166.mp4,7fee46df535da3e96d50886f39dd44abf9845123a5e99ae8d0fcf9ed1ea0ea1c,265,25.0,720,436
+video159.mp4,TAD-benchmark/train/accident_大于1M小于5M/video159.mp4,8f12f40abae4a48d878a287ed9324433a064c6c63d1a54b874871f80725c7c8f,518,24.0,640,368

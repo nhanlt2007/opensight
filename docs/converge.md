@@ -10,7 +10,7 @@ opensight guard --source traffic.mp4 --anticipate --fast --jsonl runs/anticipate
 opensight guard --source traffic.mp4 --anticipate --verified-only --fast --jsonl runs/verified.jsonl
 ```
 
-Use `MetricSession(fps, converge=True)` in Python. This option requires fixed-camera guarded mode with social cues and participants. Omit `--fast` for a live source. The default and previous modes remain available. Only emitted collision reports count in the [paired evaluation](../benchmarks/RESULTS.md).
+Use `MetricSession(fps, converge=True)` in Python. This option requires fixed-camera guarded mode with social cues and participants. Omit `--fast` for a live source. The default and previous modes remain available. Only emitted collision reports count in the [paired evaluation](../benchmarks/RESULTS-0.20.0.md).
 
 ## Reading an alert
 

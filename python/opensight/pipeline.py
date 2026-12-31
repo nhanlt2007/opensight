@@ -22,6 +22,9 @@ class Keyframes:
         self.keyframes = 0
         self.boxes = []
         self.recover_weak = False
+        self.confirm_weak = False
+        self.supported = []
+        self._pending = []
         self.weak = []
 
     def __call__(self, bgr):
@@ -35,6 +38,7 @@ class Keyframes:
         )
         if self.key:
             self.weak = []
+            self.supported = []
             if (
                 self.recover_weak
                 and hasattr(self.detector, "_detect")
@@ -48,10 +52,27 @@ class Keyframes:
                 self.weak = [x for x in found if x.score <= cutoff and x.label in VEHICLES][:16]
             else:
                 self.boxes = self.detector(bgr)
+            if self.confirm_weak:
+                from .arc import corroborate
+
+                prior = self._pending
+                if prior and self.previous is not None and self.previous.shape == gray.shape:
+                    prior = propagate(self.previous, gray, prior)
+                else:
+                    prior = []
+                self._pending = self.weak
+                self.supported, self.weak = corroborate(self.weak, prior, self.boxes)
             self.keyframes += 1
         elif self.boxes:
             self.boxes = propagate(self.previous, gray, self.boxes)
-        if not self.key and self.weak:
+        if self.confirm_weak and not self.key and self._pending:
+            # Maintain one LK pass for tentative and supported boxes together.
+            moved = propagate(self.previous, gray, self._pending, indexed=True)
+            approved = {id(d) for d in self.supported}
+            self.supported = [d for i, d in moved if id(self._pending[i]) in approved]
+            self.weak = [d for i, d in moved if id(self._pending[i]) not in approved]
+            self._pending = [d for _, d in moved]
+        elif not self.key and self.weak:
             self.weak = propagate(self.previous, gray, self.weak)
         self.count += 1
         self.previous = gray

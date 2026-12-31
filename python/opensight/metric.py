@@ -61,11 +61,15 @@ class MetricSession:
         anticipate=False,
         verified_only=False,
         converge=False,
+        arc=False,
     ):
-        if converge and (anticipate or junction or verified_only):
+        if arc and converge:
+            raise ValueError("Choose arc alone")
+        converge = converge or arc
+        if converge and (anticipate or junction or (verified_only and not arc)):
             raise ValueError("Choose converge alone")
         junction = junction or converge
-        if (anticipate and junction) or (verified_only and not anticipate):
+        if (anticipate and junction) or (verified_only and not (anticipate or arc)):
             raise ValueError("Choose anticipate alone for graded warnings")
         junction = junction or anticipate
         if junction and selective:
@@ -158,7 +162,13 @@ class MetricSession:
             if converge:
                 from .converge import Converge
 
-                self.recovery = Converge()
+                if arc:
+                    from .arc import Arc
+
+                    self.recovery = Arc(verified_only)
+                    self.flow.confirm_weak = True
+                else:
+                    self.recovery = Converge()
                 self.flow.recover_weak = True
                 self.participants.tracks.resolve_overlap = True
                 self.participants.check_appearance = True
@@ -262,6 +272,12 @@ class MetricSession:
             self.bev.plane = None
             self.bev.index = 0
             self.bev.generation += 1
+        if (
+            self.flow.confirm_weak
+            and self.last_time is not None
+            and not 0 < ts - self.last_time <= 0.35
+        ):
+            self.flow.previous = None
         self.last_time = ts
         if self.depth_worker is not None and self.bev.needs_depth(image):
             # Both jobs read the same frame. Join even when detection fails so
@@ -328,6 +344,7 @@ class MetricSession:
         details = {}
         if self.participants:
             self.participants.weak = self.flow.weak
+            self.participants.supported = self.flow.supported
             details, event = self.participants.step(
                 ts,
                 image,

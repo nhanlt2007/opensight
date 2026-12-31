@@ -56,7 +56,11 @@ def evaluate(path, item, det, depth, options):
     return {
         "name": path.name,
         "frames": n,
-        **({"verified": json.dumps(verified)} if options.get("anticipate") else {}),
+        **(
+            {"verified": json.dumps(verified)}
+            if options.get("anticipate") or options.get("arc")
+            else {}
+        ),
         "events": json.dumps(events, separators=(",", ":")),
         "confirmed": json.dumps(confirmed),
     }
@@ -66,7 +70,9 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("folder", type=Path)
     p.add_argument("output", type=Path)
-    p.add_argument("--version", choices=["v15", "v16", "v17", "v18", "v19", "v20"], required=True)
+    p.add_argument(
+        "--version", choices=["v15", "v16", "v17", "v18", "v19", "v20", "v21"], required=True
+    )
     plan = p.add_mutually_exclusive_group()
     plan.add_argument("--extra", action="store_true")
     plan.add_argument("--external", action="store_true")
@@ -86,13 +92,14 @@ if __name__ == "__main__":
             "v18": "junction",
             "v19": "anticipate",
             "v20": "converge",
+            "v21": "arc",
         }[a.version]: True
     }
     with a.output.open("w") as f:
         w = csv.DictWriter(
             f,
             fieldnames=["name", "frames", "events", "confirmed"]
-            + (["verified"] if a.version == "v19" else []),
+            + (["verified"] if a.version in ("v19", "v21") else []),
             lineterminator="\n",
         )
         w.writeheader()

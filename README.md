@@ -1,4 +1,4 @@
-# OpenSight · v0.20.0
+# OpenSight · v0.21.0
 
 ![Real highway video with radar, estimated ground velocities and two-second forecasts](assets/demo_preview.gif)
 
@@ -12,27 +12,26 @@ The GIF uses **review** on ordinary UA-DETRAC highway traffic. A red candidate i
 
 [Tiếng Việt](docs/vi.md) · [Benchmarks and failures](benchmarks/RESULTS.md) · [Guard](docs/guard.md) · [Rust API](docs/core.md) · [Security](SECURITY.md)
 
-## What changed in 0.20.0
+## What changed in 0.21.0
 
-[Converge](docs/converge.md) checks recent motion of the same two vehicles before reporting a possible collision. It also checks shallow approaches and uses appearance to reject uncertain track matches after partial occlusion. It is opt-in. The default guard and [Anticipate](docs/anticipation.md) remain available.
+[Arc](docs/arc.md) combines two motion models to flag early conflicts at roundabouts. It can recover partially hidden vehicles when a second detector observation agrees with optical flow. The default guard and [Converge](docs/converge.md) remain available.
 
 ```sh
-opensight guard --source traffic.mp4 --converge --fast --jsonl runs/converge.jsonl
-opensight guard --source traffic.mp4 --anticipate --fast --jsonl runs/anticipate.jsonl
+opensight guard --source traffic.mp4 --arc --fast --jsonl runs/all.jsonl
+opensight guard --source traffic.mp4 --arc --verified-only --fast --jsonl runs/strict.jsonl
 ```
 
-**Fewer false alarms cost 23 early warnings.** No tested setting achieved both fewer than 5% flagged Carmel controls and more than 60% early roundabout recall.
+**Arc recovered all 23 early warnings lost in 0.20, but flagged 23 of 55 new Carmel controls.** No setting met both the early recall and false alarm targets.
 
-| Fixed-camera guard options | New Carmel controls flagged | Roundabout events warned before onset |
+| Fixed-camera guard options | Early roundabout warnings | New Carmel controls flagged |
 |---|---:|---:|
-| `--anticipate` | 29/72 | 34/51 |
-| `--anticipate --verified-only` | 2/72 | 4/51 |
-| `--converge` | 7/72 | 11/51 |
-| `--converge --confirm-pair` (follow-up) | 1/72 | 5/51 |
+| `--converge` | 11/51 | 3/55 |
+| `--arc` | 37/51 | 23/55 |
+| `--arc --verified-only` | 11/51 | 1/55 |
 
-Carmel controls are new time windows at three familiar sites. The 51 development events include near misses. Any warning in the 1.5 seconds before onset counts, even if it identifies the wrong vehicles. Both policies localized 8/24 additional side impacts and matched both vehicles and location in 3/15 marked cases. Source videos may recur.
+The 51 development events include near misses. Any alert in the last 1.5 seconds before onset counts. Arc matched both vehicles on only 4/19 marked early-warning cases. The Carmel windows came from three familiar sites. On 81 overlap episodes in later UA-DETRAC frames, Arc preserved both IDs through exit in 24 cases, up from 17.
 
-On Apple M5 Pro, `--converge --fast` processed 11,558 frames at **86.83604275300479 pooled FPS** from decode to report after similarity screening finished. Only 26/51 files exceeded 60 FPS. During screening the same run reached 70.8353439183143 FPS. Rendering and writing were excluded. [Repeat run, per-camera results and limitations](benchmarks/RESULTS.md).
+On Apple M5 Pro, `--arc --fast` processed 11,558 frames at **91.38530489090213 pooled FPS** from decode to report, excluding rendering and writing. 31/51 recordings exceeded 60 FPS. [Per-camera results, failures and reproduction](benchmarks/RESULTS.md).
 
 **Research only.** “Verified” describes a model decision. Never rely on this software to make driving decisions.
 
@@ -41,7 +40,7 @@ On Apple M5 Pro, `--converge --fast` processed 11,558 frames at **86.83604275300
 Use a fresh Python 3.12 or 3.13 virtual environment with stable Rust and a native linker. One-time preparation downloads and verifies the upstream checkpoints, then exports two CPU graphs.
 
 ```sh
-git clone --branch v0.20.0 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.21.0 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m venv .venv
 source .venv/bin/activate
@@ -178,6 +177,7 @@ python -m benchmarks.real.selective_report
 python -m benchmarks.real.junction_audit
 python -m benchmarks.real.anticipation_report
 python -m benchmarks.real.converge_report
+python -m benchmarks.real.arc_report
 python -m benchmarks.real.advance_report
 cargo clippy --locked --all-targets -- -D warnings
 python benchmarks/motion.py

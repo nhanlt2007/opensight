@@ -156,7 +156,11 @@ def incident(root, row, det, depth, policy, group):
             "end": end,
             "anchor": anchor,
             "boxes": json.dumps(boxes),
-            **({"verified": json.dumps(verified)} if policy.get("anticipate") else {}),
+            **(
+                {"verified": json.dumps(verified)}
+                if policy.get("anticipate") or policy.get("arc")
+                else {}
+            ),
             "alarms": json.dumps(alarms),
             **({"candidates": json.dumps(candidates)} if policy.get("junction") else {}),
         }
@@ -185,7 +189,7 @@ if __name__ == "__main__":
     p.add_argument("output", type=Path)
     p.add_argument(
         "--version",
-        choices=["v14", "v15", "v16", "v17", "v18", "v19", "v20", "sensitive"],
+        choices=["v14", "v15", "v16", "v17", "v18", "v19", "v20", "v21", "sensitive"],
         required=True,
     )
     p.add_argument("--index", type=int, default=0)
@@ -208,6 +212,7 @@ if __name__ == "__main__":
                 "v18": "junction",
                 "v19": "anticipate",
                 "v20": "converge",
+                "v21": "arc",
             }[a.version]: True
         }
     )

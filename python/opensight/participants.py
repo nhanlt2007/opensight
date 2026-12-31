@@ -361,6 +361,7 @@ class Participants:
         from .visibility import Detail, PartialDetail
 
         self.weak = []
+        self.supported = []
         self.check_appearance = False
         self.bridge = Bridge() if bridge else None
         self.joint = joint
@@ -387,6 +388,14 @@ class Participants:
         rows = self.focus.step(ts, image, boxes, peaks, gray)
         from .visibility import signatures
 
+        if self.supported:
+            from .visibility import _duplicate
+
+            h, w = gray.shape
+            for d in self.supported:
+                box = tuple(v / a for v, a in zip(d.xyxy, (w, h, w, h)))
+                if not any(_duplicate(box, row[2:]) for row in rows):
+                    rows.append((d.label, d.score, *box))
         visible = self.tracks.update(ts, rows, signatures(rows, image) if self.enhanced else None)
         projected = (
             self.bridge.extend(ts, gray, self.tracks, visible, rows) if self.bridge else set()

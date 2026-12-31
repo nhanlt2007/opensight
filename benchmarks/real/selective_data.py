@@ -17,7 +17,7 @@ ROOT = Path(__file__).parent / "v17"
 
 def prepare(archives, output):
     groups = defaultdict(list)
-    for r in rows(ROOT / "carmel.csv"):
+    for r in rows(ROOT / "carmel.csv") + (rows(ROOT / "events.csv") if ROOT.name == "v21" else []):
         groups[r["camera"]].append(r)
     for camera, windows in groups.items():
         folder = archives / camera / "testdata"
@@ -152,11 +152,18 @@ if __name__ == "__main__":
     p.add_argument("--prior", nargs="+", type=Path)
     p.add_argument("--output", type=Path)
     versions.add_argument("--v20", action="store_true", help="Use the 0.20 control windows")
+    versions.add_argument(
+        "--v21", action="store_true", help="Prepare the Arc control and cutoff windows"
+    )
     args = p.parse_args()
     if not args.archives and not args.prior or args.prior and not args.output:
         p.error("Use --archives or supply both --prior and --output")
     cv2.setNumThreads(1)
-    if args.v20:
+    if args.v21:
+        if args.prior:
+            p.error("Use arc_screen with the v21 windows")
+        ROOT = ROOT.parent / "v21"
+    elif args.v20:
         ROOT = ROOT.parent / "v20"
     elif args.v19:
         ROOT = ROOT.parent / "v19"
