@@ -31,8 +31,14 @@ class Episodes:
             self.open.setdefault(key, k)
 
 
-def run(folder, group, output, v19=False):
-    runs = (("anticipate", "v19"),) if v19 else (("selective", "v17"), ("junction", "v18"))
+def run(folder, group, output, v19=False, v20=False):
+    runs = (
+        (("converge", "v20"),)
+        if v20
+        else (("anticipate", "v19"),)
+        if v19
+        else (("selective", "v17"), ("junction", "v18"))
+    )
     cv2.setNumThreads(1)
     detector = WorldDetector(threads=2)
     depth = MetricDepth()
@@ -70,6 +76,8 @@ if __name__ == "__main__":
     parser.add_argument("group", choices=["fresh", "hd"])
     parser.add_argument("folder", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--v19", action="store_true")
+    versions = parser.add_mutually_exclusive_group()
+    versions.add_argument("--v20", action="store_true")
+    versions.add_argument("--v19", action="store_true")
     args = parser.parse_args()
-    run(args.folder, args.group, args.output, args.v19)
+    run(args.folder, args.group, args.output, args.v19, args.v20)

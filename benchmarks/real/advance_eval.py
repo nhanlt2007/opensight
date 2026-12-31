@@ -66,7 +66,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("folder", type=Path)
     p.add_argument("output", type=Path)
-    p.add_argument("--version", choices=["v15", "v16", "v17", "v18", "v19"], required=True)
+    p.add_argument("--version", choices=["v15", "v16", "v17", "v18", "v19", "v20"], required=True)
     plan = p.add_mutually_exclusive_group()
     plan.add_argument("--extra", action="store_true")
     plan.add_argument("--external", action="store_true")
@@ -85,6 +85,7 @@ if __name__ == "__main__":
             "v17": "selective",
             "v18": "junction",
             "v19": "anticipate",
+            "v20": "converge",
         }[a.version]: True
     }
     with a.output.open("w") as f:

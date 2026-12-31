@@ -151,11 +151,14 @@ if __name__ == "__main__":
     )
     p.add_argument("--prior", nargs="+", type=Path)
     p.add_argument("--output", type=Path)
+    versions.add_argument("--v20", action="store_true", help="Use the 0.20 control windows")
     args = p.parse_args()
     if not args.archives and not args.prior or args.prior and not args.output:
         p.error("Use --archives or supply both --prior and --output")
     cv2.setNumThreads(1)
-    if args.v19:
+    if args.v20:
+        ROOT = ROOT.parent / "v20"
+    elif args.v19:
         ROOT = ROOT.parent / "v19"
     elif args.v18:
         ROOT = ROOT.parent / "v18"

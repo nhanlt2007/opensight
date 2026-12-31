@@ -1,119 +1,137 @@
-# OpenSight 0.19.0 · How early, and how often?
+# OpenSight 0.20.0 · Which alerts survived the filter?
 
-[0.18 results](RESULTS-0.18.0.md) · [Decision rules](../docs/anticipation.md) · [Per-file measurements](real/v19) · [Offline audit](real/anticipation_report.py)
+[0.19 results](RESULTS-0.19.0.md) · [Policy and training](../docs/converge.md) · [Per-file measurements](real/v20) · [Offline audit](real/converge_report.py)
 
-**The three targets were not achieved together.** On the development set, both grades together reached 34/51 early events and flagged 3/66 normal files. On new time ranges at familiar sites, they flagged 25/72 controls. Filtering to verified reports reduced that to 3/72 and lost 30 early events on the development set. The unchanged default guard is separate.
+**No tested policy met all targets.** Converge removed 22 of 29 flags on new Carmel controls and introduced none. It also lost 23 of 34 early warnings in development. The more restrictive pair confirmation filter kept only five early warnings.
 
-All columns use fixed-camera guarded mode. Junction uses `--junction`, both grades use `--anticipate`, and verified only adds `--verified-only`. Count a file or window once if any collision report qualifies, before notification cooldown and without `--confirm-pair`. Diagnostics do not count. Each file starts a separate session. Times, labels and participant marks are available only to the scorer. The input manifests and point estimates were recorded before scoring. Model and policy hashes were recorded before the new-input 0.19 replay. Older examples informed development, including unsuccessful attempts to train a more selective ranker. The released ranker uses the existing weights.
+The columns below are separate fixed-camera guarded configurations. Anticipate uses both grades of `--anticipate`. Verified adds `--verified-only` and is computed from the same reports. Converge uses `--converge` alone. The default guard is unchanged. A file or window counts once if any collision report qualifies, before notification cooldown. Candidates do not count. Each recording starts a new session. The scorer uses event labels, locations and marks after inference.
 
-## Early warnings at roundabouts
+## Carmel controls
 
-[Roundabout-TAU](https://huggingface.co/datasets/yl4300/Roundabout-TAU/tree/489ae6e697cc7423b9c7fc53348e6bb4ae693536) category C includes near misses. All available category C files had already been used. These 51 [development events](real/v14/holdout.csv) have influenced policy selection since 0.14. Category A negatives also informed training. An early hit requires any collision alert in **[start − 1.5 s, start)**. Lead is start minus the earliest qualifying time. This criterion allows very short leads and unrelated alerts.
+[Overhead Traffic Anomalies](https://huggingface.co/datasets/ssweetigrid/overhead-traffic-anomalies/tree/c91511d7a1a8b9eb2293dd0fc2ece166d95010d8), H. Lichtenberg, Starwit Technologies GmbH, 2025, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The new [72 windows](real/v20/carmel.csv) exclude camera and archive shard combinations from 0.17–0.19. The three sites recur. Each window contains 200 JPEG images at 320×180 with original timestamps, approximately 10 Hz and gaps ≤250 ms. The summed time from first to last frames was 1,454,587 ms across 14,400 frames.
 
-| Measure | Junction | Both grades | Verified only |
+For each camera we shuffled every thousandth index row starting at 500 with seed 2020, selecting one window per shard. Each has 100 preceding frames and 100 starting at the center. No labeled anomaly intersects the 16 seconds on either side of the center. A flag is a proxy for a false alarm since an unlabeled hazard is possible. No additional positive windows qualified under the same shard exclusion and selection order.
+
+| Measure | Anticipate | Verified | Converge |
 |---|---:|---:|---:|
-| Early | 4/51 | 34/51 | 4/51 |
-| At least 0.5 s early | 2/51 | 28/51 | 2/51 |
-| At least 1 s early | 1/51 | 18/51 | 1/51 |
-| First 3 s flagged when onset ≥5 s | 0/24 | 13/24 | 0/24 |
-| Separate B/D first 3 s flagged | 0/34 | 1/34 | 0/34 |
-| Whole normal videos flagged | 0/66 | 3/66 | 0/66 |
-| TAD normal files flagged | 6/127 | 6/127 | 6/127 |
-| TAD accident files flagged anywhere | 1/16 | 1/16 | 1/16 |
+| Monon / Elm | 1/24 | 1/24 | 1/24 |
+| Rangeline / 116th | 13/24 | 1/24 | 4/24 |
+| Rangeline / Medical | 15/24 | 0/24 | 2/24 |
+| Any warning on new controls | 29/72 | 2/72 | 7/72 |
+| Individual collision reports | 623 | 2 | 10 |
+| Warning in 1.5 s before arbitrary control center | 19/72 | 0/72 | 0/72 |
+| Controls excluding possible visual repeats | 29/66 | 2/66 | 7/66 |
+| Older 0.19 controls used during development | 25/72 | 3/72 | 2/72 |
+| Older 0.19 strong cutoff, before label onset | 18/21 | 0/21 | 0/21 |
 
-With both grades, 12/17 vehicle-contact descriptions had an early alert. Of 17 missed early windows across all descriptions, seven had only late reports within the event, seven were silent, one had reports only outside the interval and two started at time zero. The highest-scoring early pair matched the later point marks in 5/19 cases versus 1/19 with Junction. The 13/24 early nuisance flags show why a timing hit can be misleading. The [TAD](https://github.com/UnicomAI/UnicomBenchmark/tree/main/TADBench) regression uses [file labels](real/v16/tad.csv) on 56,752 frames. Only six of 111 training normals and zero of 16 test normals triggered.
+The pooled new control rate for Converge was 0.09722222222222222 with a descriptive 95% Wilson interval of 0.047896319973655774 to 0.18735045795126856. The development rate of 2/72 failed to transfer. Even the Verified interval extends to 0.09574175221438225. Repeated cameras limit statistical independence. A strong cutoff marks the start of an object's anomalous interval and cannot establish crash recall.
 
-## New footage and independence limits
+The [similarity screen](real/v20/nearest.csv) matched the central frame to its nearest grayscale thumbnail among 270 previous Roundabout-TAU files. Six windows had mean absolute difference below 2 at 48×27 over up to five aligned thumbnails. Removing them did not remove any flags. The screen cannot rule out other shared footage.
 
-### Carmel
+## Roundabout warning time
 
-[Overhead Traffic Anomalies](https://huggingface.co/datasets/ssweetigrid/overhead-traffic-anomalies/tree/c91511d7a1a8b9eb2293dd0fc2ece166d95010d8), H. Lichtenberg, Starwit Technologies GmbH, 2025, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The [93 windows](real/v19/carmel.csv) exclude all 0.17 and 0.18 camera/shard combinations. Sites recur. Each window contains 200 JPEG images at 320×180, approximately 10 Hz, with original timestamps, gaps ≤250 ms, and a digest over timestamps and compressed images. Selection used seed 1919 per camera, one window per shard. Controls came from every thousandth index row starting at 400, with no anomaly label within 16 seconds of the center. An unlabeled hazard remains possible.
+[Roundabout-TAU](https://huggingface.co/datasets/yl4300/Roundabout-TAU/tree/489ae6e697cc7423b9c7fc53348e6bb4ae693536) category C includes near misses. The [51 files](real/v14/holdout.csv) have influenced development since 0.14. No unused category C set was available. An early warning falls in **[start − 1.5 s, start)**. Lead is the time between the earliest qualifying report and onset. A hit can be unrelated to the event and can have a very short lead.
 
-| Video windows | Junction | Both grades | Verified only |
+| Measure | Anticipate | Verified | Converge |
 |---|---:|---:|---:|
-| Monon / Elm controls flagged | 0/24 | 0/24 | 0/24 |
-| Rangeline / 116th controls flagged | 2/24 | 12/24 | 2/24 |
-| Rangeline / Medical controls flagged | 1/24 | 13/24 | 1/24 |
-| All new controls flagged | 3/72 | 25/72 | 3/72 |
-| Frames with alerts on new controls | 4 | 485 | 4 |
-| Strong cutoff, 1.5 s before label start | 0/21 | 18/21 | 0/21 |
-| Strong cutoff, anywhere | 3/21 | 21/21 | 3/21 |
-| Previous 0.18 controls flagged | 2/72 | 33/72 | 2/72 |
+| Any early warning | 34/51 | 4/51 | 11/51 |
+| At least 0.5 s early | 28/51 | 2/51 | 6/51 |
+| At least 1 s early | 18/51 | 1/51 | 5/51 |
+| First 3 s flagged when onset ≥5 s | 13/24 | 0/24 | 2/24 |
+| Separate B/D first 3 s flagged | 1/34 | 0/34 | 0/34 |
+| Whole normal category A files flagged | 3/66 | 0/66 | 0/66 |
 
-Label 18 is a strong cutoff. Its timestamp marks the start of an anomalous object's interval. **18/21 cannot establish crash recall.** Even within the same 1.5 s interval before an arbitrary control center, 13/72 controls triggered. The verified-only pooled control rate is 3/72, with a descriptive 95% Wilson interval of 0.01427080746692518 to 0.11549276741316111. One camera still exceeded 5%. The sites and overlapping sources limit independence.
+Of the 40 Converge misses, 25 were silent, nine warned only at or after onset within the event, four warned outside the interval and two events started at time zero. Vehicle-contact descriptions fell from 12/17 to 6/17 early hits and conflicts from 20/28 to 5/28. Anticipate flagged the cyclist event and one of five single-vehicle events early. Converge missed all six. Requiring the highest-scoring early pair to match both later point marks reduced the result from 5/19 to 2/19.
 
-A [similarity screen](real/v19/nearest.csv) against earlier Roundabout-TAU clips found 16/21 cutoff windows and 8/72 controls with a five-frame mean absolute grayscale difference below 2 at 48×27. These may reuse earlier footage. Excluding these windows after scoring leaves 23/64 controls flagged with both grades and 3/64 with verified only. The five remaining cutoff labels had five early alerts with both grades and zero with verified only. This exploratory exclusion cannot establish independence. A separate verified-only replay of all 51 development files and all 93 new windows matched the filtered alert timestamps exactly.
+**Follow-up after viewing the results.** We replayed all 31 files with Converge alerts from the two primary sets through the existing [pair confirmation filter](../python/opensight/confirmation.py). The 7,927 reprocessed frames reproduced all original alert times and IDs. The filter can only remove reports, so silent files retain their original denominator. It needs three observations spanning at least 160 ms within 400 ms, two with both vehicles observed. With `--converge --confirm-pair`, only 1/72 new controls flagged (Rangeline / 116th) and only 5/51 development events warned early. This exploratory comparison needs independent replication.
 
-### Side impacts
+### What entered the fit
 
-The [ACCIDENT](https://www.kaggle.com/datasets/picekl/accident) [manifest](real/v19/manifest.csv) includes 96 distinct hashes and 96 distinct 11-character source keys within this batch. Metadata was shuffled with seed 1919. Of the 36 additional impacts, **seven** had unused keys, four sideswipes and three T-bones with just 52 pre-impact frames in total. The other 29 were new filenames from previously encountered keys with at least 1.5 seconds of history. They may include related incidents. Sixty other unused keys supplied two-second openings of single-vehicle crashes at least four seconds from the start. These are short proxy controls.
+The [trainer](../train/train_converge.py) used 346 files or windows, including category A, B/D openings, earlier category C examples and 144 controls from 0.17 and 0.18. Of 39,985 candidate pairs, 2,531 received weak positive labels based on time. Unrelated vehicles near onset can receive a positive label. The 51 development events and 0.19 controls informed threshold choices. They were excluded from the tree fit. The model and decision code were frozen before the new Converge replays. Re-extracting five cached feature files reproduced their rows exactly. A second fit on the cache reproduced the same 480 trees byte for byte.
 
-We decoded 2,570 pre-impact frames and 1,914 control frames at source resolution. A hit must fall inside the annotated impact region in **[impact − 1.5 s, impact)**. The highest-scoring pair in that interval must also match both points for joint credit. The assistant visually estimated [points](real/v19/anchors.csv) on pre-impact crops closest to 0.23 s and, where usable, 0.60 s before impact. No independent annotator verified them. The [matching rule](real/pair_report.py) allows either order, including at the second mark, so a within-pair swap can pass.
+## Side impacts and correct vehicle pairs
 
-| Measure | Junction | Both grades |
+The [ACCIDENT](https://www.kaggle.com/datasets/picekl/accident) [manifest](real/v20/manifest.csv) contains 84 new filenames and distinct hashes. After a seed 2020 shuffle, we selected one file per 11-character source key. All 24 side impacts had at least 0.60 s of history and **previously encountered source keys**. They may show related incidents. Sixty unused keys supplied two-second openings of single-vehicle crashes with onset at least three seconds into the video. These are short proxy controls.
+
+We decoded 1,478 pre-impact and 1,949 control frames at source resolution. A localized warning must fall in the annotated region during **[impact − 1.5 s, impact)**. For joint credit, the highest-scoring warning must also match both vehicles. The assistant visually estimated [points](real/v20/anchors.csv) on crops near 0.23 s and, when usable, 0.60 s before impact, before scoring. No independent annotator verified these points. The [matcher](real/pair_report.py) allows either order at each mark, so a swap within the pair can pass.
+
+| Measure | Anticipate | Converge |
 |---|---:|---:|
-| Localized, unused source keys | 0/7 | 0/7 |
-| Localized, related source keys | 11/29 | 11/29 |
-| Localized with ≥0.5 s lead | 7/36 | 8/36 |
-| Both vehicles representable | 15/27 | 15/27 |
-| Top pair and location correct | 10/27 | 10/27 |
-| Same pair at both marks and location correct | 9/18 | 9/18 |
+| New side impacts localized | 8/24 | 8/24 |
+| T-bone | 6/17 | 6/17 |
+| Sideswipe | 2/7 | 2/7 |
+| Localized with ≥0.5 s lead | 4/24 | 4/24 |
+| Both vehicles represented | 12/15 | 12/15 |
+| Top pair and location correct | 3/15 | 3/15 |
+| Both marks and location correct | 2/13 | 2/13 |
 | Control openings flagged | 0/60 | 0/60 |
-| Earlier side regression localized | 15/32 | 16/32 |
-| Earlier side pair and location correct | 11/24 | 12/24 |
-| Earlier rear regression localized | 2/9 | 2/9 |
+| Previous side regression localized | 16/32 | 17/32 |
+| Previous side pair and location correct | 12/24 | 13/24 |
+| Previous rear impacts localized | 2/9 | 2/9 |
 
-Of 25 misses, ten had no proposal, eight had an in-region proposal without a matching warning and seven had proposals only outside the region. None of the top alarms on marked cases involved a bridged ID. The fresh data show no gain in correct crash pairs. A separate seeded sample of [32 HWID12 side clips](real/v19/hwid.csv) from [HWID12](https://www.kaggle.com/datasets/landrykezebou/hwid12-highway-incidents-detection-dataset) produced zero notifications in both modes across 5,349 frames. Moving views, edits, possible duplicates and file-level labels make this a stress test. The earlier nine marked rear clips retained four correct pairs.
+Both policies missed four impacts without proposals, four with proposals outside the region and eight with an unconfirmed proposal inside the region. No top alarm on marked cases used a projected ID. The small gain on earlier data did not transfer.
 
-## Identity during overlap
+### Additional video checks
 
-The [0.18 protocol](RESULTS-0.18.0.md#identity-through-overlap) defines overlap as at least 20% of the smaller labeled box. For an episode we require two consecutive overlapping frames and both vehicles labeled immediately before and after. Missing detections stay in the denominator. Overlap approximates occlusion. These tracking labels cannot establish collision identity.
+Both policies flagged 4/16 additional [TAD](https://github.com/UnicomAI/UnicomBenchmark/tree/main/TADBench) accident files across 5,374 frames. We sampled 16 of 133 remaining training paths with seed 2020, excluding both previous screens. In the older 56,752-frame regression each policy flagged 6/127 normal files and 1/16 accident files. All six normal flags came from the 111 training files. Both policies were silent on 16 additional [HWID12](https://www.kaggle.com/datasets/landrykezebou/hwid12-highway-incidents-detection-dataset) side-collision files over 2,394 frames. These tests count any warning anywhere in a file. Camera motion, edits and file-level labels limit interpretation.
 
-| UA-DETRAC, 39 earlier scenes at 960×540 | Junction | Both grades |
+## Identity through overlap
+
+We selected the 12 most crowded of 38 eligible [UA-DETRAC](https://huggingface.co/datasets/abhineet123/ua_detrac) scenes by ground-truth overlap count on frames 751–875. These are later frames from familiar views. Overlap means at least 20% of the smaller box. An episode requires at least two overlapping frames and both vehicles labeled just before and after. Missing detections count against the score. Overlap approximates occlusion and does not imply a crash.
+
+| 1,500 frames at 960×540 | Anticipate | Converge |
 |---|---:|---:|
-| Vehicles matched at IoU ≥0.5 | 42761/62105 | 43366/62105 |
-| Both overlapping vehicles matched | 6838/22783 | 6930/22783 |
-| Both IDs stable from preceding frame | 6578/22783 | 6674/22783 |
-| ID switches within 0.5 s | 49 | 64 |
-| Both IDs preserved across an episode | 34/135 | 35/135 |
-| Both IDs uninterrupted through overlap | 32/135 | 33/135 |
+| Vehicles matched at IoU ≥0.5 | 18808/30881 | 18799/30881 |
+| Both overlapping vehicles matched | 5104/16784 | 5105/16784 |
+| Both IDs stable from preceding frame | 4938/16784 | 4938/16784 |
+| ID switches within 0.5 s | 27 | 28 |
+| Both IDs present at entry | 65/164 | 65/164 |
+| Both IDs preserved at exit | 42/164 | 42/164 |
+| Both IDs uninterrupted | 38/164 | 38/164 |
 
-Only 53/135 episodes had both tracks at entry in either version. RoundaboutHD, four views at one site resized to 1280×720, improved from three to four pairs at entry but retained both IDs through **0/14** episodes in both versions.
+On the previous 39 scenes, switches fell from 64 to 62, but stable pair observations fell from 6,674 to 6,672 of 22,783. Both policies retained 35/135 pairs at exit and 33/135 without interruption. Neither preserved a pair through any of 14 RoundaboutHD episodes across four views at 1280×720.
 
 ## CPU measurements
 
-Apple M5 Pro, 15 physical cores, macOS 27.3.1, Python 3.13.14, OpenCV 5.1.0, ONNX Runtime 1.32.0, Rust 1.101.0. We retimed both versions in separate sequential passes on the 51 development files through event end + 0.5 s. Four detector threads, one OpenCV thread, width capped at 1280, one-frame prefetch and parallel depth. Elapsed time includes decode, resize, inference, tracking and report generation. Initialization, drawing, encoding, writing and delivery are excluded. Pooled FPS divides total frames by total wall time.
+Apple M5 Pro, 15 physical cores, macOS 27.3.1, Python 3.13.14, OpenCV 5.1.0, ONNX Runtime 1.32.0, Rust 1.101.0. Each timed replay covers the same 51 development files through event end + 0.5 s. Four detector threads, one OpenCV thread, width capped at 1280, one-frame prefetch and parallel depth. Pooled FPS divides total frames by total wall time, including decode, resize, inference, tracking and report generation. Initialization, rendering, encoding, writing and alert delivery are excluded.
 
 | Policy | Frames | Elapsed ns | Pooled FPS | Files above 60 FPS | Steps over 1/60 s |
 |---|---:|---:|---:|---:|---:|
-| Junction | 11558 | 145637233459 | 79.36157344854965 | 24/51 | 3131 |
-| Both grades | 11558 | 124896647498 | 92.54051434955515 | 32/51 | 2042 |
+| Anticipate | 11558 | 139961671041 | 82.57975139932581 | 25/51 | 2781 |
+| Converge during similarity screening | 11558 | 163167133251 | 70.8353439183143 | 21/51 | 4194 |
+| Converge after screening | 11558 | 133101413118 | 86.83604275300479 | 26/51 | 2430 |
 
-The 25 files at 320×180 pooled 57.894185582403864 FPS. Three 1920×1080 and 23 3840×2160 sources pooled 103.49956057962892 and 101.56200986431567 FPS after resizing. Content and host load differ. The Rust-only median for 128 metric centers across three runs of 600 steps was 5009.428203075774 before and 7338.268147436227 FPS after. This microbenchmark does not exercise the new tree evaluator. The separate review demo rendered and encoded at 21.124120048374234 FPS under concurrent load.
+The concurrent run pooled 46.73409333757065 FPS on 25 recordings at 320×180, 79.51992925345112 on three 1920×1080 sources and 76.42929687199303 on 23 3840×2160 sources after resizing. Workloads and system load vary. These runs cannot isolate the latency cost of a policy change. The review demo rendered and encoded 200 frames at 17.09375320007079 FPS under load. The Rust metric-center microbenchmark used 128 tracks and three 600-step passes. The median was 7229.958605956495 FPS before, 4442.827354017079 under load and 7043.306379695444 after screening. This exercises the tracker alone. The Rust code did not change.
 
 ## Reproduce
 
-Run `python -m benchmarks.real.anticipation_report` without video dependencies to validate the committed tables. CI runs this audit. For inference, prepare the [models](../README.md#run-the-radar) and use the [previous input layouts](RESULTS-0.18.0.md#reproduce). Supply the listed media under its original terms. Store the 96 ACCIDENT files directly in data/unseen, metadata-real.csv in data/metadata and the HWID12 files in data/hwid. The new OTA windows have their own directory.
+Run `python -m benchmarks.real.converge_report` with the standard library to check the committed ledgers. CI includes this audit. For full inference, prepare the [models](../README.md#run-the-radar) and [previous layouts](RESULTS-0.18.0.md#reproduce). Use original media under the respective terms. MIT covers project code. Check upstream restrictions on training data and derived models, including the noncommercial OTA terms.
+
+Use the 84 ACCIDENT files in data/unseen, metadata-real.csv in data/metadata, HWID12 files in data/hwid and the 0.19 windows in data/old. Each data/later subdirectory named in [later.csv](real/v20/later.csv) needs annotations.csv and img00751.jpg through img00875.jpg. Use training and development TAU event clips in data/round and category A files in data/normal.
 
 ```sh
 mkdir -p runs
-python -m benchmarks.real.selective_data data/new --archives data/ota --v19
-python -m benchmarks.real.selective_data data/new --v19 --prior data/round data/normal --output runs/nearest.csv
-python -m benchmarks.real.anticipation_eval new data/new runs/new.csv --policy anticipate
-python -m benchmarks.real.anticipation_eval old data/old runs/old.csv --policy anticipate
-python -m benchmarks.real.anticipation_eval crash data/unseen runs/crash.csv --policy anticipate --metadata data/metadata
-python -m benchmarks.real.anticipation_eval hwid data/hwid runs/hwid.csv --policy anticipate
-python -m benchmarks.real.temporal_eval holdout data/round runs/holdout.csv --version v19
-python -m benchmarks.real.temporal_eval normal data/normal runs/normal.csv --version v19
-python -m benchmarks.real.temporal_eval openings data/round runs/openings.csv --version v19
-python -m benchmarks.real.temporal_eval rear data/rear runs/rear.csv --version v19
-python -m benchmarks.real.temporal_eval fresh data/fresh runs/fresh.csv --version v19
-python -m benchmarks.real.advance_eval data/tad runs/tad.csv --version v19
-python -m benchmarks.real.episodes_eval fresh data/fresh runs/episodes_fresh.csv --v19
-python -m benchmarks.real.episodes_eval hd data/hd runs/episodes_hd.csv --v19
-python -m benchmarks.real.junction_eval data/metadata data/v13 runs/side.csv --v19
-python -m benchmarks.real.recovery_eval holdout data/round runs/speed.csv --anticipate --timing --fast
+python -m benchmarks.real.selective_data data/new --archives data/ota --v20
+python -m benchmarks.real.selective_data data/new --v20 --prior data/round data/normal --output runs/nearest.csv
+python -m benchmarks.real.anticipation_eval new data/new runs/new.csv --policy converge --v20
+python -m benchmarks.real.anticipation_eval old data/old runs/old.csv --policy converge --v20
+python -m benchmarks.real.anticipation_eval crash data/unseen runs/crash.csv --policy converge --v20 --metadata data/metadata
+python -m benchmarks.real.anticipation_eval hwid data/hwid runs/hwid.csv --policy converge --v20
+python -m benchmarks.real.converge_confirm data/new data/round runs/confirmed.csv
+python -m benchmarks.real.converge_overlap data/later runs/later.csv
+python -m benchmarks.real.converge_transfer data/extra runs/additional.csv --prepare data/tad.zip
+python -m benchmarks.real.converge_transfer data/extra runs/additional_results.csv
+python -m benchmarks.real.temporal_eval holdout data/round runs/holdout.csv --version v20
+python -m benchmarks.real.temporal_eval normal data/normal runs/normal.csv --version v20
+python -m benchmarks.real.temporal_eval openings data/round runs/openings.csv --version v20
+python -m benchmarks.real.temporal_eval rear data/rear runs/rear.csv --version v20
+python -m benchmarks.real.temporal_eval fresh data/fresh runs/fresh.csv --version v20
+python -m benchmarks.real.advance_eval data/tad runs/tad.csv --version v20
+python -m benchmarks.real.episodes_eval fresh data/fresh runs/episodes_fresh.csv --v20
+python -m benchmarks.real.episodes_eval hd data/hd runs/episodes_hd.csv --v20
+python -m benchmarks.real.junction_eval data/metadata data/v13 runs/side.csv --v20
+python -m benchmarks.real.recovery_eval holdout data/round runs/speed.csv --converge --timing --fast
 python -m benchmarks.social runs
 ```
 
-For the previous policy, use `--policy junction`, `--version v18`, `--v18` for junction_eval and `--junction` for timing. Omit the version flag for the original episode comparison. Earlier 0.18 accuracy results were reused for regression tests. Both versions were run on the additional files.
+To compare with Anticipate, keep the same new inputs and `--v20` for anticipation_eval, changing only `--policy converge` to `--policy anticipate`. Use `--version v19` in temporal_eval and advance_eval, `--v19` in episodes_eval and junction_eval, and `--anticipate` for timing. Earlier regression ledgers were reused for Anticipate. Both policies ran on the additional files.

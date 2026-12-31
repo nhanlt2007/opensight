@@ -60,6 +60,7 @@ def run(args):
                 selective=args.v17,
                 junction=args.v18,
                 anticipate=args.v19,
+                converge=args.v20,
                 control_duration=3,
                 observe=trace,
             )
@@ -85,6 +86,7 @@ if __name__ == "__main__":
     versions = p.add_mutually_exclusive_group()
     versions.add_argument("--v12", action="store_true")
     versions.add_argument("--v14", action="store_true")
+    versions.add_argument("--v20", action="store_true")
     versions.add_argument("--v19", action="store_true")
     versions.add_argument("--v18", action="store_true")
     versions.add_argument("--v17", action="store_true")

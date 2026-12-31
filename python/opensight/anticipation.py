@@ -1,7 +1,7 @@
 """Two grades of causal pair warnings for fixed cameras."""
 
 from functools import lru_cache
-from math import hypot
+from math import dist, hypot
 
 from ._core import Forest
 from .alerts import COLLISION
@@ -17,7 +17,7 @@ def native_model():
     return Forest(model["bias"], [[tuple(node) for node in tree] for tree in model["trees"]])
 
 
-def reconnect(ts, weak, shape, tracker, visible, rows):
+def reconnect(ts, weak, shape, tracker, visible, rows, image=None):
     """Last resort after strong matching and checked flow. Never seed or extend history."""
     h, w = shape
     missing = {
@@ -33,6 +33,11 @@ def reconnect(ts, weak, shape, tracker, visible, rows):
         l, t, r, b = box
         if min(box) < 0 or max(box) > 1 or any(_duplicate(box, row[2:]) for row in rows):
             continue
+        color = None
+        if image is not None:
+            from .visibility import signatures
+
+            color = signatures([(d.label, d.score, *box)], image).get(0)
         for k, q in missing.items():
             seen, x, y, a, c = q[-1]
             if not (0.55 * a < r - l < 1.8 * a and 0.55 * c < b - t < 1.8 * c):
@@ -40,6 +45,15 @@ def reconnect(ts, weak, shape, tracker, visible, rows):
             vx, vy = _velocity(q)
             dt = ts - seen
             residual = hypot(((l + r) / 2 - x - vx * dt) / a, ((t + b) / 2 - y - vy * dt) / c)
+            if image is not None:
+                if color is None or k not in tracker.colors:
+                    continue
+                delta = dist(color, tracker.colors[k]) / 442.0
+                # A tentative box cannot inherit the ID of an adjacent
+                # car whose body colour or trajectory disagrees.
+                if delta > 0.22 or residual > 0.32 or (dt > 0.2 and delta > 0.13):
+                    continue
+                residual += 0.55 * delta
             if residual < 0.42:
                 candidates.append((residual, k, j, (d.label, d.score, *box)))
     restored = set()
@@ -78,9 +92,9 @@ def intercept(v, offset):
 
 
 class Anticipate(Junction):
-    def __init__(self, verified_only=False):
+    def __init__(self, verified_only=False, *, ranker=None):
         super().__init__()
-        self.model = native_model()
+        self.model = native_model() if ranker is None else ranker
         self.verified_only = verified_only
         self.issued = {}
 
@@ -98,6 +112,7 @@ class Anticipate(Junction):
                 for p, v in rows
                 if not p["bridged_ids"] and len(set(p["image_ids"])) == 2 and intercept(v, offset)
             ]
+            self.ambiguous = len(matches) > 1
             return (matches[0] if len(matches) == 1 else None), []
         if not best:
             return None, []

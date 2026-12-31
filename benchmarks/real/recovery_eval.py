@@ -42,12 +42,15 @@ def replay(
     selective=False,
     junction=False,
     anticipate=False,
+    converge=False,
 ):
     if hashlib.sha256(path.read_bytes()).hexdigest() != item["sha256"]:
         raise ValueError(path)
     cap = cv2.VideoCapture(str(path))
     opts = (
-        {"anticipate": True}
+        {"converge": True}
+        if converge
+        else {"anticipate": True}
         if anticipate
         else {"junction": True}
         if junction
@@ -130,6 +133,7 @@ if __name__ == "__main__":
     policy = p.add_mutually_exclusive_group()
     policy.add_argument("--v13", action="store_true")
     policy.add_argument("--sensitive", action="store_true")
+    policy.add_argument("--converge", action="store_true")
     policy.add_argument("--anticipate", action="store_true")
     policy.add_argument("--junction", action="store_true")
     policy.add_argument("--selective", action="store_true")
@@ -163,6 +167,7 @@ if __name__ == "__main__":
                 a.selective,
                 a.junction,
                 a.anticipate,
+                a.converge,
             )
             if a.timing:
                 row.update(elapsed_ns=elapsed, late=late, fps=row["frames"] * 1e9 / elapsed)

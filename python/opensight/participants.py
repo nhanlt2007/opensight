@@ -361,6 +361,7 @@ class Participants:
         from .visibility import Detail, PartialDetail
 
         self.weak = []
+        self.check_appearance = False
         self.bridge = Bridge() if bridge else None
         self.joint = joint
         self.enhanced = enhanced
@@ -393,7 +394,17 @@ class Participants:
         if self.weak:
             from .anticipation import reconnect
 
-            projected.update(reconnect(ts, self.weak, gray.shape, self.tracks, visible, rows))
+            projected.update(
+                reconnect(
+                    ts,
+                    self.weak,
+                    gray.shape,
+                    self.tracks,
+                    visible,
+                    rows,
+                    image if self.check_appearance else None,
+                )
+            )
         metric = {index: k for k, index in live.items()}
         tracks = [
             {"id": k, "box": rows[j][2:], "metric_id": metric.get(j), "focused": j >= len(boxes)}

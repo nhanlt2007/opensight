@@ -57,16 +57,22 @@ def windows(folder, item, det, depth, policy):
 
 
 def run(args):
+    root = ROOT.parent / "v20" if args.v20 else ROOT
     policy = {args.policy: True}
     if args.group == "crash":
         selection(args.metadata)
         labels = {Path(r["path"]).name: r for r in rows(args.metadata / "metadata-real.csv")}
-        marks = {r["clip"]: r for r in rows(ROOT / "anchors.csv")}
-        plan = rows(ROOT / "manifest.csv")
+        marks = {r["clip"]: r for r in rows(root / "anchors.csv")}
+        plan = rows(root / "manifest.csv")
     elif args.group == "hwid":
-        plan = rows(ROOT / "hwid.csv")
+        plan = rows(root / "hwid.csv")
     else:
-        folder = {"old": PREVIOUS, "first": PREVIOUS.parent / "v17", "new": ROOT}[args.group]
+        folder = {
+            "old": ROOT if args.v20 else PREVIOUS,
+            "prior": PREVIOUS,
+            "first": PREVIOUS.parent / "v17",
+            "new": root,
+        }[args.group]
         plan = rows(folder / "carmel.csv")
     cv2.setNumThreads(1)
     det = WorldDetector(threads=2)
@@ -79,7 +85,11 @@ def run(args):
                     raise ValueError(path)
                 label = labels[path.name]
                 control = r["type"] == "single"
-                if label["type"] != r["type"] or control and float(label["accident_time"]) < 4:
+                if (
+                    label["type"] != r["type"]
+                    or control
+                    and float(label["accident_time"]) < (3 if args.v20 else 4)
+                ):
                     raise ValueError(path)
                 mark = marks.get(path.stem)
                 trace = Trace(mark)
@@ -122,10 +132,11 @@ def run(args):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("group", choices=("old", "first", "new", "crash", "hwid"))
+    p.add_argument("group", choices=("prior", "old", "first", "new", "crash", "hwid"))
     p.add_argument("folder", type=Path)
     p.add_argument("output", type=Path)
-    p.add_argument("--policy", choices=("anticipate", "junction"), required=True)
+    p.add_argument("--policy", choices=("converge", "anticipate", "junction"), required=True)
+    p.add_argument("--v20", action="store_true", help="Use the v0.20 evaluation manifests")
     p.add_argument("--metadata", type=Path)
     p.add_argument("--index", type=int, default=0)
     p.add_argument("--count", type=int, default=1)

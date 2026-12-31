@@ -184,7 +184,9 @@ if __name__ == "__main__":
     p.add_argument("folder", type=Path)
     p.add_argument("output", type=Path)
     p.add_argument(
-        "--version", choices=["v14", "v15", "v16", "v17", "v18", "v19", "sensitive"], required=True
+        "--version",
+        choices=["v14", "v15", "v16", "v17", "v18", "v19", "v20", "sensitive"],
+        required=True,
     )
     p.add_argument("--index", type=int, default=0)
     p.add_argument("--count", type=int, default=1)
@@ -205,6 +207,7 @@ if __name__ == "__main__":
                 "v17": "selective",
                 "v18": "junction",
                 "v19": "anticipate",
+                "v20": "converge",
             }[a.version]: True
         }
     )

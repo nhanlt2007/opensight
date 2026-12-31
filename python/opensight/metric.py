@@ -60,7 +60,11 @@ class MetricSession:
         junction=False,
         anticipate=False,
         verified_only=False,
+        converge=False,
     ):
+        if converge and (anticipate or junction or verified_only):
+            raise ValueError("Choose converge alone")
+        junction = junction or converge
         if (anticipate and junction) or (verified_only and not anticipate):
             raise ValueError("Choose anticipate alone for graded warnings")
         junction = junction or anticipate
@@ -151,7 +155,14 @@ class MetricSession:
         self.recovery = None
         self.closing = None
         if advance or selective or junction:
-            if anticipate:
+            if converge:
+                from .converge import Converge
+
+                self.recovery = Converge()
+                self.flow.recover_weak = True
+                self.participants.tracks.resolve_overlap = True
+                self.participants.check_appearance = True
+            elif anticipate:
                 from .anticipation import Anticipate
 
                 self.recovery = Anticipate(verified_only)

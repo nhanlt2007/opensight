@@ -152,6 +152,11 @@ def main(argv=None):
         help="Experimental fixed-camera event recovery (more false alarms)",
     )
     g.add_argument(
+        "--converge",
+        action="store_true",
+        help="Experimental fixed-camera guard with a motion ranker trained on ordinary traffic",
+    )
+    g.add_argument(
         "--anticipate",
         action="store_true",
         help="Experimental fixed-camera early and verified pair warnings",
@@ -216,7 +221,8 @@ def main(argv=None):
     if a.verified_only and not a.anticipate:
         p.error("--verified-only requires --anticipate")
     if (
-        a.anticipate
+        a.converge
+        or a.anticipate
         or a.junction
         or a.selective
         or a.advance
@@ -225,9 +231,9 @@ def main(argv=None):
         or a.v12
         or a.roundabout
     ) and (
-        (sum((a.junction, a.anticipate, a.selective)) > 1)
+        (sum((a.converge, a.junction, a.anticipate, a.selective)) > 1)
         or (
-            (a.anticipate or a.junction or a.selective)
+            (a.converge or a.anticipate or a.junction or a.selective)
             and (a.advance or a.roundabout or a.temporal or a.recovery or a.v12)
         )
         or (a.advance and (a.temporal or a.recovery or a.v12))
@@ -245,7 +251,7 @@ def main(argv=None):
         or a.policy != "guarded"
     ):
         p.error(
-            "Select --v12 or --roundabout or --recovery or --temporal or --advance or --selective or --junction or --anticipate with fixed-camera guarded and no other compatibility flags"
+            "Select --v12 or --roundabout or --recovery or --temporal or --advance or --selective or --junction or --anticipate or --converge with fixed-camera guarded and no other compatibility flags"
         )
     if a.v11 and (
         a.v10
@@ -331,6 +337,7 @@ def main(argv=None):
             advance=a.advance,
             selective=a.selective,
             junction=a.junction,
+            converge=a.converge,
             anticipate=a.anticipate,
             verified_only=a.verified_only,
             roundabout=a.roundabout,
