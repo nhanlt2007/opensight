@@ -152,6 +152,11 @@ def main(argv=None):
         help="Experimental fixed-camera event recovery (more false alarms)",
     )
     g.add_argument(
+        "--continuity",
+        action="store_true",
+        help="Experimental high-recall roundabout warnings with straight-road confirmation",
+    )
+    p.add_argument(
         "--check-paths",
         action="store_true",
         help="With --foresight, screen and rerank roundabout pairs by projected separation",
@@ -248,6 +253,10 @@ def main(argv=None):
         )
     except (ValueError, TypeError, OSError) as exc:
         p.error(str(exc))
+    if a.continuity:
+        if a.check_paths or a.confirm_road or a.confirm_pair:
+            p.error("--continuity includes its own path and confirmation policy")
+        a.foresight = True
     if a.check_paths and not a.foresight:
         p.error("--check-paths requires --foresight")
     if a.confirm_road and (not a.foresight or a.confirm_pair):
@@ -381,6 +390,7 @@ def main(argv=None):
             persistence=a.persistence,
             foresight=a.foresight,
             check_paths=a.check_paths,
+            continuity=a.continuity,
             converge=a.converge,
             anticipate=a.anticipate,
             verified_only=a.verified_only,

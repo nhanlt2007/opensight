@@ -67,7 +67,16 @@ class MetricSession:
         persistence=False,
         foresight=False,
         check_paths=False,
+        continuity=False,
     ):
+        if continuity and check_paths:
+            raise ValueError("Choose continuity or path checks")
+        foresight = foresight or continuity
+        self.road_gate = None
+        if continuity:
+            from .road_confirmation import RoadConfirmation
+
+            self.road_gate = RoadConfirmation()
         if check_paths and not foresight:
             raise ValueError("Path checks require foresight")
         if sum((foresight, persistence, sustained, consensus)) > 1:
@@ -184,7 +193,10 @@ class MetricSession:
                         if foresight:
                             from .foresight import Foresight
 
-                            self.recovery = Foresight(verified_only, check_paths=check_paths)
+                            self.recovery = Foresight(
+                                verified_only, check_paths=check_paths, continuity=continuity
+                            )
+                            self.participants.continuity = continuity
                             self.flow.sustained = True
                             self.flow.partial_tracks = True
                             self.participants.bridge.mask_occluders = True
@@ -460,6 +472,15 @@ class MetricSession:
                 details["image_tracks"],
                 reset=bool(pending is not None and not self.conflict.zoom.history),
             )
+        if self.road_gate is not None:
+            gate_report = dict(
+                details, time_s=round(ts, 5), generation=self.generation, alerts=alerts
+            )
+            self.road_gate.apply(gate_report)
+            alerts = gate_report["alerts"]
+            details.update(continuity=True, confirm_road=True)
+            # Display only. None of the estimators or alert gates see these boxes.
+            details["image_tracks"].extend(self.participants.inferred)
         return (
             {
                 **details,

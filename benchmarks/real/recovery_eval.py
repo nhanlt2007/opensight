@@ -50,12 +50,15 @@ def replay(
     foresight=False,
     confirm_road=False,
     check_paths=False,
+    continuity=False,
 ):
     if hashlib.sha256(path.read_bytes()).hexdigest() != item["sha256"]:
         raise ValueError(path)
     cap = cv2.VideoCapture(str(path))
     opts = (
-        {"foresight": True}
+        {"continuity": True}
+        if continuity
+        else {"foresight": True}
         if foresight
         else {"persistence": True}
         if persistence
@@ -157,6 +160,7 @@ if __name__ == "__main__":
     policy = p.add_mutually_exclusive_group()
     policy.add_argument("--v13", action="store_true")
     policy.add_argument("--sensitive", action="store_true")
+    policy.add_argument("--continuity", action="store_true")
     policy.add_argument("--foresight", action="store_true")
     policy.add_argument("--persistence", action="store_true")
     policy.add_argument("--sustained", action="store_true")
@@ -210,6 +214,7 @@ if __name__ == "__main__":
                 a.foresight,
                 a.confirm_road,
                 a.check_paths,
+                a.continuity,
             )
             if a.timing:
                 row.update(elapsed_ns=elapsed, late=late, fps=row["frames"] * 1e9 / elapsed)

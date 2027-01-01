@@ -3,7 +3,7 @@
 ```python
 from opensight import ConformalTracker
 
-tracker = ConformalTracker(dt=1/30, steps=75, radius=5, gate=30)
+tracker = ConformalTracker(dt=1 / 30, steps=75, radius=5, gate=30)
 for i in range(60):
     frame = tracker.update([(i, 100), (220 - i, 100)])
 print(frame.tracks, frame.risks)
@@ -42,7 +42,8 @@ The video session observes only the first completed path per continuous Rust ide
 
 ```python
 from opensight import ConformalTracker
-tracker = ConformalTracker.metric(dt=1/25, steps=50, radius=1.0, gate=2.7)
+
+tracker = ConformalTracker.metric(dt=1 / 25, steps=50, radius=1.0, gate=2.7)
 frame = tracker.update([(2.0, 16.0), (-1.0, 20.0)])
 print(frame.modes)
 ```
@@ -66,6 +67,7 @@ The constant floor allows initial position error. Speed modulates linear growth.
 ```python
 from opensight import ConformalTracker
 from opensight.metric import error_bank
+
 core = ConformalTracker.metric(dt=0.04, steps=50)
 paths, speeds = error_bank(25, with_speed=True)
 q = core.calibrate(paths, gamma=0.02, speeds=speeds)

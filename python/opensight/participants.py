@@ -363,6 +363,7 @@ class Participants:
         self.weak = []
         self.supported = []
         self.check_appearance = False
+        self.continuity = False
         self.bridge = Bridge() if bridge else None
         self.joint = joint
         self.enhanced = enhanced
@@ -471,6 +472,10 @@ class Participants:
             ),
             None,
         )
+        if self.continuity:
+            from .continuity import retain
+
+            self.inferred = retain(ts, self.tracks, visible, rows, projected, self.bridge.last)
         return {
             "image_tracks": tracks,
             "image_pairs": top,

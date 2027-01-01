@@ -69,9 +69,12 @@ def path_margin(v, hidden):
 class Foresight(Persistence):
     """Revisit earlier approach trajectories before a second positive vote."""
 
-    def __init__(self, verified_only=False, *, check_paths=False):
+    def __init__(self, verified_only=False, *, check_paths=False, continuity=False):
         super().__init__()
         self.verified_only = verified_only
+        if continuity and check_paths:
+            raise ValueError("Choose continuity or path checks")
+        self.continuity = continuity
         self.check_paths = check_paths
         self.forecast = forecast_model()
 
@@ -115,6 +118,10 @@ class Foresight(Persistence):
             point = pair["point"]
             if not hidden:
                 current[ids] = (ts, tuple(point), float("-inf"), v[0], tuple(v))
+            elif self.continuity and prior:
+                # Retain the original timestamp, point and direct measurements.
+                # incoming() bounds the gap even for consecutive flow bridges.
+                current[ids] = prior
             bonus = support(v, prior, hidden)
             if bonus is None:
                 continue
@@ -135,6 +142,11 @@ class Foresight(Persistence):
                 and prior[2] >= 0
             )
             score = evidence + 2.75
+            if self.continuity:
+                from .continuity import maneuver_margin, pair_priority
+
+                adjustment = maneuver_margin(v, hidden)
+                score += adjustment
             if score < offset:
                 continue
             if self.check_paths:
@@ -153,6 +165,11 @@ class Foresight(Persistence):
             )
             if self.check_paths:
                 event.update(path_adjustment=adjustment, projected_miss=v[3])
+            if self.continuity:
+                event.update(
+                    maneuver_adjustment=adjustment, projected_miss=v[3], trigger_margin=score
+                )
+                score = pair_priority(score, v)
             proposals.append((score, event, False))
         self.previous = current
         if not proposals:
@@ -160,7 +177,7 @@ class Foresight(Persistence):
         proposals.sort(key=lambda row: -row[0])
         score, best, _ = proposals[0]
         if any(
-            score - value < 0.15
+            score - value < (0.15 * score if self.continuity else 0.15)
             and (
                 set(best["image_ids"]).intersection(other["image_ids"])
                 or dist(best["point"], other["point"]) < 0.065

@@ -11,6 +11,12 @@ opensight guard --source env:CAMERA_URL --jsonl runs/live.jsonl --webhook-env AL
 
 Use your own trusted video or an authorized camera. The numeric source selects a local webcam. A direct RTSP URL is accepted. For private streams, pass the environment variable name as shown to keep passwords out of shell history. Native decoders may still log connection details. The reader uses TCP where negotiated, with an eight-second open timeout and four-second read timeout on FFmpeg streams. A dropped stream exits with an error. There is no automatic reconnection. Press Q or Escape in the display window to stop. Without a JSONL path, telemetry goes to standard output. The optional bell emits the terminal BEL character and depends on terminal settings.
 
+## Reviewing turns and partial occlusions
+
+Use `opensight guard --source circle.mp4 --continuity --fast --jsonl runs/circle.jsonl` for offline inspection of fixed-camera recordings. This experimental option enables Foresight, reranks circulating pairs and applies the straight-road confirmation rule. Do not combine it with `--check-paths`, `--confirm-road` or `--confirm-pair`. The ordinary guard stays unchanged.
+
+This setting produces frequent false alarms in circulating traffic. Inspect the video and both image IDs before accepting a match. An image track with `extrapolated: true` is a display estimate with no metric ID. [Scoring and limitations](foresight.md#continuity) · [Paired results](../benchmarks/RESULTS.md)
+
 ## Fixed-camera collision policies
 
 [Foresight](foresight.md) is an opt-in research policy for recorded, fixed-camera footage. `--foresight` favors early warnings and can flag many ordinary passes. Add `--check-paths` to screen projected roundabout paths before ranking. Add `--verified-only` to discard the early grade. A verified grade describes a model decision. It does not establish a collision. Compare [all operating points](../benchmarks/RESULTS.md) before using these options.
