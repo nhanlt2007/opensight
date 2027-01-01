@@ -25,6 +25,7 @@ class Keyframes:
         self.confirm_weak = False
         self.continue_weak = False
         self.sustained = False
+        self.partial_tracks = False
         self.supported = []
         self._pending = []
         self.weak = []
@@ -52,7 +53,16 @@ class Keyframes:
                 cutoff = self.detector.threshold
                 found = self.detector._detect(
                     bgr,
-                    min(0.03 if self.sustained else 0.045 if self.continue_weak else 0.06, cutoff),
+                    min(
+                        0.02
+                        if self.partial_tracks
+                        else 0.03
+                        if self.sustained
+                        else 0.045
+                        if self.continue_weak
+                        else 0.06,
+                        cutoff,
+                    ),
                 )
                 self.boxes = [x for x in found if x.score > cutoff]
                 self.weak = [x for x in found if x.score <= cutoff and x.label in VEHICLES][:16]
@@ -77,6 +87,7 @@ class Keyframes:
                     self.boxes,
                     partial=self.continue_weak,
                     anchored=self.sustained,
+                    partial_tracks=self.partial_tracks,
                 )
                 if self.sustained:
                     # A very weak measurement must match a confident prior.
@@ -110,7 +121,7 @@ class Keyframes:
         return self.boxes
 
 
-def propagate(before, after, boxes, *, indexed=False):
+def propagate(before, after, boxes, *, indexed=False, occluders=()):
     import cv2
 
     rect = np.array([d.xyxy for d in boxes], np.float32)
@@ -127,6 +138,12 @@ def propagate(before, after, boxes, *, indexed=False):
     good = (
         ok.astype(bool) & valid.astype(bool) & (np.sum((back - p) ** 2, axis=2) < 2.25)
     ).reshape(len(boxes), -1)
+    if occluders:
+        # A foreground vehicle can supply excellent forward-backward matches
+        # on the wrong surface. Only use points outside observed vehicles.
+        for left, top, right, bottom in occluders:
+            x, y = q.reshape(points.shape).transpose(2, 0, 1)
+            good &= ~((left <= x) & (x <= right) & (top <= y) & (y <= bottom))
     delta = q.reshape(points.shape) - points
     h, w = after.shape
     moved = []

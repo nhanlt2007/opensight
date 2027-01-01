@@ -41,4 +41,4 @@ For a repeat fit on the same cached features omit both media options. Reference 
 
 ## Known failure modes
 
-An occlusion during the first observation can prevent a warning altogether. Unusual camera angles, slow approaches, moving cameras and lost IDs remain difficult. The classifier can learn typical paths at a familiar site from contact locations. See [the per-camera measurements](../benchmarks/RESULTS.md) before interpreting the results. This is a research tool for inspecting traffic recordings. Never use it for vehicle control.
+An occlusion during the first observation can prevent a warning altogether. Unusual camera angles, slow approaches, moving cameras and lost IDs remain difficult. The classifier can learn typical paths at a familiar site from contact locations. See [the per-camera measurements](../benchmarks/RESULTS-0.24.0.md) before interpreting the results. This is a research tool for inspecting traffic recordings. Never use it for vehicle control.

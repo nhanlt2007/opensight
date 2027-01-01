@@ -53,7 +53,7 @@ def windows(folder, item, det, depth, policy):
         "last_ms": ms,
         **(
             {"verified": json.dumps(verified)}
-            if policy.get("anticipate") or policy.get("arc")
+            if policy.get("anticipate") or policy.get("arc") or policy.get("foresight")
             else {}
         ),
         "alerts": json.dumps(events, separators=(",", ":")),

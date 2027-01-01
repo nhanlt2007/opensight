@@ -13,7 +13,7 @@ from .converge import Converge
 from .visibility import _duplicate
 
 
-def corroborate(weak, prior, strong, *, partial=False, anchored=False):
+def corroborate(weak, prior, strong, *, partial=False, anchored=False, partial_tracks=False):
     """Match fresh low-confidence boxes to LK predictions from the last keyframe.
 
     Require a unique partner on both sides. Only a fresh detector box can
@@ -32,6 +32,10 @@ def corroborate(weak, prior, strong, *, partial=False, anchored=False):
         for j, old in enumerate(prior):
             faint = min(old.score, d.score) < 0.07
             anchor = anchored and partial and 0.03 <= d.score < 0.045 and old.score >= 0.12
+            # Only an unambiguous high-confidence track can support a very
+            # faint box. Do not seed a new weak-to-weak chain from it.
+            dim = partial_tracks and partial and 0.02 <= d.score < 0.03 and old.score >= 0.25
+            anchor = anchor or dim
             if old.label != d.label or (
                 not anchor
                 and faint
@@ -44,7 +48,7 @@ def corroborate(weak, prior, strong, *, partial=False, anchored=False):
             if not (0.60 * w < u - x < 1.6 * w and 0.60 * h < v - y < 1.6 * h):
                 continue
             residual = hypot((l + r - x - u) / (w + u - x), (t + b - y - v) / (h + v - y))
-            if residual < (0.18 if anchor else 0.24 if faint else 0.36):
+            if residual < (0.14 if dim else 0.18 if anchor else 0.24 if faint else 0.36):
                 edges.append((residual, i, j))
     supported = set()
     for cost, i, j in edges:

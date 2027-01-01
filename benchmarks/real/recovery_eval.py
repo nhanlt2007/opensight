@@ -47,12 +47,16 @@ def replay(
     consensus=False,
     sustained=False,
     persistence=False,
+    foresight=False,
+    confirm_road=False,
 ):
     if hashlib.sha256(path.read_bytes()).hexdigest() != item["sha256"]:
         raise ValueError(path)
     cap = cv2.VideoCapture(str(path))
     opts = (
-        {"persistence": True}
+        {"foresight": True}
+        if foresight
+        else {"persistence": True}
         if persistence
         else {"sustained": True}
         if sustained
@@ -80,6 +84,9 @@ def replay(
     start = float(item.get("start") or 0)
     end = float(item.get("end") or 0)
     incident = group in ("holdout", "check")
+    from opensight.road_confirmation import RoadConfirmation
+
+    gate = RoadConfirmation() if confirm_road else None
     n = late = 0
     times = []
     reader = FileReader(cap, width=1280 if incident else 0, prefetch=fast)
@@ -94,6 +101,8 @@ def replay(
             if incident and ts > end + 0.5 or group in ("controls", "openings") and ts >= 3:
                 break
             report = session.step(image, ts)[0]
+            if gate is not None:
+                gate.apply(report)
             for a in report["alerts"]:
                 if a["kind"] == COLLISION:
                     times.append((ts, a["source"] == "image_pair", a.get("recovered", False)))
@@ -145,6 +154,7 @@ if __name__ == "__main__":
     policy = p.add_mutually_exclusive_group()
     policy.add_argument("--v13", action="store_true")
     policy.add_argument("--sensitive", action="store_true")
+    policy.add_argument("--foresight", action="store_true")
     policy.add_argument("--persistence", action="store_true")
     policy.add_argument("--sustained", action="store_true")
     policy.add_argument("--consensus", action="store_true")
@@ -161,7 +171,10 @@ if __name__ == "__main__":
     p.add_argument("--timing", action="store_true")
     p.add_argument("--index", type=int, default=0)
     p.add_argument("--count", type=int, default=1)
+    p.add_argument("--confirm-road", action="store_true")
     a = p.parse_args()
+    if a.confirm_road and not a.foresight:
+        p.error("--confirm-road requires --foresight")
     if not 0 <= a.index < a.count or a.timing and a.count != 1:
         p.error("bad shard")
     cv2.setNumThreads(1)
@@ -188,6 +201,8 @@ if __name__ == "__main__":
                 a.consensus,
                 a.sustained,
                 a.persistence,
+                a.foresight,
+                a.confirm_road,
             )
             if a.timing:
                 row.update(elapsed_ns=elapsed, late=late, fps=row["frames"] * 1e9 / elapsed)

@@ -152,6 +152,11 @@ def main(argv=None):
         help="Experimental fixed-camera event recovery (more false alarms)",
     )
     g.add_argument(
+        "--foresight",
+        action="store_true",
+        help="Experimental sensitive fixed-camera warnings. Expect more false alarms",
+    )
+    g.add_argument(
         "--persistence",
         action="store_true",
         help="Experimental fixed-camera guard with hard-negative training and pair history",
@@ -184,7 +189,7 @@ def main(argv=None):
     g.add_argument(
         "--verified-only",
         action="store_true",
-        help="Suppress early-grade warnings with --anticipate or --arc",
+        help="Suppress early-grade warnings with --anticipate or --arc or --foresight",
     )
     g.add_argument(
         "--junction",
@@ -205,6 +210,11 @@ def main(argv=None):
         "--temporal",
         action="store_true",
         help="Experimental pair confirmation across frames, including hard braking",
+    )
+    g.add_argument(
+        "--confirm-road",
+        action="store_true",
+        help="With --foresight, require repeated evidence for straight-road reports",
     )
     g.add_argument(
         "--confirm-pair",
@@ -233,14 +243,17 @@ def main(argv=None):
         )
     except (ValueError, TypeError, OSError) as exc:
         p.error(str(exc))
+    if a.confirm_road and (not a.foresight or a.confirm_pair):
+        p.error("--confirm-road requires --foresight without --confirm-pair")
     if (a.require_pair or a.confirm_pair) and (
         a.dashcam or a.no_participants or not social.enabled or a.context or a.policy != "guarded"
     ):
         flag = "--confirm-pair" if a.confirm_pair else "--require-pair"
         p.error(f"{flag} requires fixed-camera guarded with social and participants enabled")
-    if a.verified_only and not (a.anticipate or a.arc):
-        p.error("--verified-only requires --anticipate or --arc")
+    if a.verified_only and not (a.anticipate or a.arc or a.foresight):
+        p.error("--verified-only requires --anticipate or --arc or --foresight")
     fixed_modes = (
+        a.foresight,
         a.persistence,
         a.sustained,
         a.consensus,
@@ -269,7 +282,7 @@ def main(argv=None):
         or a.policy != "guarded"
     ):
         p.error(
-            "Select --v12 or --roundabout or --recovery or --temporal or --advance or --selective or --junction or --anticipate or --converge or --arc or --consensus or --sustained or --persistence with fixed-camera guarded and no other compatibility flags"
+            "Select --v12 or --roundabout or --recovery or --temporal or --advance or --selective or --junction or --anticipate or --converge or --arc or --consensus or --sustained or --persistence or --foresight with fixed-camera guarded and no other compatibility flags"
         )
     if a.v11 and (
         a.v10
@@ -359,6 +372,7 @@ def main(argv=None):
             consensus=a.consensus,
             sustained=a.sustained,
             persistence=a.persistence,
+            foresight=a.foresight,
             converge=a.converge,
             anticipate=a.anticipate,
             verified_only=a.verified_only,
@@ -371,7 +385,12 @@ def main(argv=None):
             from .reader import FileReader
 
             reader = FileReader(cap, width=1280, prefetch=True)
-        confirmation = PairConfirmation() if a.confirm_pair else None
+        if a.confirm_road:
+            from .road_confirmation import RoadConfirmation
+
+            confirmation = RoadConfirmation()
+        else:
+            confirmation = PairConfirmation() if a.confirm_pair else None
         notifier = Notifications(url, a.bell)
         for path in targets:
             path.parent.mkdir(parents=True, exist_ok=True)

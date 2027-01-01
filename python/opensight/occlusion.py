@@ -12,6 +12,7 @@ class Bridge:
     def __init__(self):
         self.extended = False
         self.occluded = False
+        self.mask_occluders = False
         self.last = {}
         self.only_flow = {}
         self.previous = None
@@ -35,7 +36,12 @@ class Bridge:
         missing = {}
         for i, (name, score, *box) in self.last.items():
             q = tracker.history[i]
-            if i in visible or len(q) < 3 or q[-1][0] - q[0][0] < 0.12 or score < 0.12:
+            if (
+                i in visible
+                or len(q) < 3
+                or q[-1][0] - q[0][0] < 0.12
+                or score < (0.08 if self.mask_occluders else 0.12)
+            ):
                 continue
             seen, x, y, a, b = q[-1]
             gap = ts - seen
@@ -70,7 +76,10 @@ class Bridge:
         observed_count = len(rows)
         keys = list(missing)
         candidates = [Detection(*v[:3]) for v in missing.values()]
-        for index, observed in propagate(before, gray, candidates, indexed=True):
+        options = {}
+        if self.mask_occluders:
+            options["occluders"] = [tuple(c * s for c, s in zip(row[2:], scale)) for row in rows]
+        for index, observed in propagate(before, gray, candidates, indexed=True, **options):
             i = keys[index]
             label, score, box, u, v, a, b, gap = missing[i]
             l, t, r, d = (c / s for c, s in zip(observed.xyxy, scale))

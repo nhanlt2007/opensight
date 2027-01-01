@@ -13,6 +13,8 @@ Use your own trusted video or an authorized camera. The numeric source selects a
 
 ## Fixed-camera collision policies
 
+[Foresight](foresight.md) is an opt-in research policy for recorded, fixed-camera footage. `--foresight` favors early warnings and can flag many ordinary passes. Add `--verified-only` to discard its early grade. A verified grade describes a model decision. It does not establish a collision. Compare [all operating points](../benchmarks/RESULTS.md) before using these options.
+
 ```sh
 opensight guard --source cctv.mp4 --policy guarded --jsonl guarded.jsonl
 opensight guard --source cctv.mp4 --policy balanced --jsonl balanced.jsonl
@@ -23,7 +25,7 @@ The default **guarded** policy [recovers short gaps with pixel motion](occlusion
 
 ### Crossing and overlap checks
 
-[Persistence](persistence.md) trains on difficult control examples and checks repeated pair observations on fixed cameras. Run with `--persistence`. Compare [earlier warnings and nuisance alerts](../benchmarks/RESULTS.md) on the same inputs.
+[Persistence](persistence.md) trains on difficult control examples and checks repeated pair observations on fixed cameras. Run with `--persistence`. Compare [earlier warnings and nuisance alerts](../benchmarks/RESULTS-0.24.0.md) on the same inputs.
 
 [Sustained](sustained.md) adds a fallback for pairs that keep closing and delays isolated warnings for nearly opposite motion. Use `--sustained` on a fixed camera. Check the [per-camera results](../benchmarks/RESULTS-0.23.0.md) before comparing alert rates.
 

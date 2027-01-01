@@ -65,11 +65,12 @@ class MetricSession:
         consensus=False,
         sustained=False,
         persistence=False,
+        foresight=False,
     ):
-        if sum((persistence, sustained, consensus)) > 1:
-            raise ValueError("Choose one of persistence, sustained or consensus")
-        consensus = consensus or sustained or persistence
-        if consensus and (arc or verified_only):
+        if sum((foresight, persistence, sustained, consensus)) > 1:
+            raise ValueError("Choose one of foresight, persistence, sustained or consensus")
+        consensus = consensus or sustained or persistence or foresight
+        if consensus and (arc or (verified_only and not foresight)):
             raise ValueError("Choose consensus alone")
         arc = arc or consensus
         if arc and converge:
@@ -177,7 +178,14 @@ class MetricSession:
                     if consensus:
                         from .consensus import Consensus
 
-                        if persistence:
+                        if foresight:
+                            from .foresight import Foresight
+
+                            self.recovery = Foresight(verified_only)
+                            self.flow.sustained = True
+                            self.flow.partial_tracks = True
+                            self.participants.bridge.mask_occluders = True
+                        elif persistence:
                             from .persistence import Persistence
 
                             self.recovery = Persistence()

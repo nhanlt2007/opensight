@@ -1,4 +1,4 @@
-# OpenSight · v0.24.0
+# OpenSight · v0.25.0
 
 ![Real highway video with radar, estimated ground velocities and two-second forecasts](assets/demo_preview.gif)
 
@@ -12,38 +12,36 @@ The GIF uses **review** on ordinary UA-DETRAC highway traffic. A red candidate i
 
 [Tiếng Việt](docs/vi.md) · [Benchmarks and failures](benchmarks/RESULTS.md) · [Guard](docs/guard.md) · [Rust API](docs/core.md) · [Security](SECURITY.md)
 
-## What changed in 0.24.0
+## What changed in 0.25.0
 
-[Persistence](docs/persistence.md) learns from ordinary traffic the previous model scored as dangerous. It checks the same pair across observations before warning in a circulating scene. The new mode is optional. The default guard and Rust API are unchanged.
+[Foresight](docs/foresight.md) learns how two vehicles approach each other over consecutive observations. When a vehicle disappears, the tracker excludes flow points covered by another vehicle. Both the new policy and its separate road confirmation filter are opt-in. The default guard and Rust API are unchanged.
 
-**Fewer Carmel alarms came with four missed early warnings.** The new mode improved the top pair on one marked case. It fell short of the 60% early recall target.
+**More early warnings came with more nuisance alarms.** On the roundabout development set Foresight reached 60.78% early timing recall, including near misses. Only 5/19 marked cases had the correct top pair. On familiar Carmel controls the flag rate rose to 30%.
 
-| Fixed-camera guarded | Sustained | Persistence |
+| Fixed-camera guarded mode | Persistence | Foresight |
 |---|---:|---:|
-| New Carmel controls flagged | 6/90 | 4/90 |
-| Controls after screening possible repeats | 6/80 | 4/80 |
-| Early roundabout warnings | 16/51 | 12/51 |
-| Correct early top pair at later marks | 2/19 | 3/19 |
-| Correct side-impact region and pair | 4/15 | 4/15 |
-| New TAD accident files with any report | 9/24 | 7/24 |
+| Early reports in the 1.5 s before onset | 12/51 | 31/51 |
+| Lead of at least 1 s | 4/51 | 21/51 |
+| Correct top early pair | 3/19 | 5/19 |
+| Carmel controls flagged | 4/90 | 27/90 |
+| Both IDs preserved at occlusion exit on SVMOT | 1,164/2,269 | 1,168/2,269 |
+| New TAD accident files with any report | 9/24 | 9/24 |
+| Pooled Apple M5 Pro FPS without rendering | 92.93 | 86.94 |
 
-The pooled Carmel rate was **4.44%** on the full sample, 5% after screening and 10% at Rangeline / 116th. All three cameras were familiar. The 51 development events include near misses. Any report within 1.5 seconds before onset counts for timing. TAD has file-level labels only. [See the per-camera results, failure analysis and reproduction commands](benchmarks/RESULTS.md).
-
-Persistence processed 11,558 frames at **85.37743445257503 pooled FPS** on Apple M5 Pro. Only 28/51 files exceeded 60 FPS. The timer covers decoding through report generation and excludes rendering and export.
+On four new SVMOT views, `--confirm-road` reduced flagged sequences from 14/17 to 2/17. SVMOT has no crash adjudication. The same filter reduced TAD files with reports to 2/24. With `--verified-only`, Carmel flags fell to 1/90 but early timing recall fell to 8/51. No setting demonstrated all targets. Only 24/51 Foresight recordings exceeded 60 FPS individually.
 
 ```sh
-opensight guard --source traffic.mp4 --persistence --fast --jsonl runs/persistence.jsonl
-opensight guard --source traffic.mp4 --sustained --fast --jsonl runs/sustained.jsonl
+opensight guard --source traffic.mp4 --foresight --fast --jsonl runs/foresight.jsonl
 ```
 
-**Research only.** Do not rely on warnings for driving or vehicle control.
+[Measurements, failures and reproduction](benchmarks/RESULTS.md) · [Previous results](benchmarks/RESULTS-0.24.0.md)
 
 ## Run the radar
 
 Use a fresh Python 3.12 or 3.13 virtual environment with stable Rust and a native linker. One-time preparation downloads and verifies the upstream checkpoints, then exports two CPU graphs.
 
 ```sh
-git clone --branch v0.24.0 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.25.0 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m venv .venv
 source .venv/bin/activate
@@ -184,6 +182,7 @@ python -m benchmarks.real.arc_report
 python -m benchmarks.real.consensus_report
 python -m benchmarks.real.sustained_report
 python -m benchmarks.real.persistence_report
+python -m benchmarks.real.foresight_report
 python -m benchmarks.real.advance_report
 cargo clippy --locked --all-targets -- -D warnings
 python benchmarks/motion.py

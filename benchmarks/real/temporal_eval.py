@@ -158,7 +158,7 @@ def incident(root, row, det, depth, policy, group):
             "boxes": json.dumps(boxes),
             **(
                 {"verified": json.dumps(verified)}
-                if policy.get("anticipate") or policy.get("arc")
+                if policy.get("anticipate") or policy.get("arc") or policy.get("foresight")
                 else {}
             ),
             "alarms": json.dumps(alarms),
@@ -201,6 +201,7 @@ if __name__ == "__main__":
             "v22",
             "v23",
             "v24",
+            "v25",
             "sensitive",
         ],
         required=True,
@@ -229,6 +230,7 @@ if __name__ == "__main__":
                 "v22": "consensus",
                 "v23": "sustained",
                 "v24": "persistence",
+                "v25": "foresight",
             }[a.version]: True
         }
     )
