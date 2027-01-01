@@ -13,7 +13,7 @@ Use your own trusted video or an authorized camera. The numeric source selects a
 
 ## Fixed-camera collision policies
 
-[Foresight](foresight.md) is an opt-in research policy for recorded, fixed-camera footage. `--foresight` favors early warnings and can flag many ordinary passes. Add `--verified-only` to discard its early grade. A verified grade describes a model decision. It does not establish a collision. Compare [all operating points](../benchmarks/RESULTS.md) before using these options.
+[Foresight](foresight.md) is an opt-in research policy for recorded, fixed-camera footage. `--foresight` favors early warnings and can flag many ordinary passes. Add `--check-paths` to screen projected roundabout paths before ranking. Add `--verified-only` to discard the early grade. A verified grade describes a model decision. It does not establish a collision. Compare [all operating points](../benchmarks/RESULTS.md) before using these options.
 
 ```sh
 opensight guard --source cctv.mp4 --policy guarded --jsonl guarded.jsonl

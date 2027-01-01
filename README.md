@@ -1,4 +1,4 @@
-# OpenSight · v0.25.0
+# OpenSight · v0.25.1
 
 ![Real highway video with radar, estimated ground velocities and two-second forecasts](assets/demo_preview.gif)
 
@@ -12,36 +12,34 @@ The GIF uses **review** on ordinary UA-DETRAC highway traffic. A red candidate i
 
 [Tiếng Việt](docs/vi.md) · [Benchmarks and failures](benchmarks/RESULTS.md) · [Guard](docs/guard.md) · [Rust API](docs/core.md) · [Security](SECURITY.md)
 
-## What changed in 0.25.0
+## What changed in 0.25.1
 
-[Foresight](docs/foresight.md) learns how two vehicles approach each other over consecutive observations. When a vehicle disappears, the tracker excludes flow points covered by another vehicle. Both the new policy and its separate road confirmation filter are opt-in. The default guard and Rust API are unchanged.
+[Path checks](docs/foresight.md#screen-roundabout-approaches) screen projected separation before ranking pairs in circulating traffic. The new option reduces nuisance alerts at the cost of missed warnings. The default guard, Foresight without the extra flag and Rust API are unchanged.
 
-**More early warnings came with more nuisance alarms.** On the roundabout development set Foresight reached 60.78% early timing recall, including near misses. Only 5/19 marked cases had the correct top pair. On familiar Carmel controls the flag rate rose to 30%.
-
-| Fixed-camera guarded mode | Persistence | Foresight |
+| Fixed-camera guarded mode | Foresight | With `--check-paths` |
 |---|---:|---:|
-| Early reports in the 1.5 s before onset | 12/51 | 31/51 |
-| Lead of at least 1 s | 4/51 | 21/51 |
-| Correct top early pair | 3/19 | 5/19 |
-| Carmel controls flagged | 4/90 | 27/90 |
-| Both IDs preserved at occlusion exit on SVMOT | 1,164/2,269 | 1,168/2,269 |
-| New TAD accident files with any report | 9/24 | 9/24 |
-| Pooled Apple M5 Pro FPS without rendering | 92.93 | 86.94 |
+| Early reports in the 1.5 s before onset | 31/51 | 20/51 |
+| Correct top early pair | 5/19 | 5/19 |
+| Correct among marked cases with a pair issued | 5/14 | 5/11 |
+| Carmel development windows flagged | 27/90 | 4/90 |
+| Additional Carmel windows flagged | 26/72 | 6/72 |
+| New TAD accident files with any report | 4/12 | 4/12 |
+| Pooled Apple M5 Pro FPS without rendering | 86.94 | 92.38 |
 
-On four new SVMOT views, `--confirm-road` reduced flagged sequences from 14/17 to 2/17. SVMOT has no crash adjudication. The same filter reduced TAD files with reports to 2/24. With `--verified-only`, Carmel flags fell to 1/90 but early timing recall fell to 8/51. No setting demonstrated all targets. Only 24/51 Foresight recordings exceeded 60 FPS individually.
+**Neither mode met both targets.** The 51 roundabout development files include near misses and can credit the wrong pair. The 72 additional controls reuse existing cameras. Their 8.33% flag rate exceeds the 5% target. TAD labels describe whole videos. Only 28/51 recordings with path checks exceeded 60 FPS individually. The timed passes ran separately.
 
 ```sh
-opensight guard --source traffic.mp4 --foresight --fast --jsonl runs/foresight.jsonl
+opensight guard --source traffic.mp4 --foresight --check-paths --fast --jsonl runs/paths.jsonl
 ```
 
-[Measurements, failures and reproduction](benchmarks/RESULTS.md) · [Previous results](benchmarks/RESULTS-0.24.0.md)
+[Measurements, failures and reproduction](benchmarks/RESULTS.md) · [Previous results](benchmarks/RESULTS-0.25.0.md)
 
 ## Run the radar
 
 Use a fresh Python 3.12 or 3.13 virtual environment with stable Rust and a native linker. One-time preparation downloads and verifies the upstream checkpoints, then exports two CPU graphs.
 
 ```sh
-git clone --branch v0.25.0 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.25.1 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m venv .venv
 source .venv/bin/activate
@@ -183,6 +181,7 @@ python -m benchmarks.real.consensus_report
 python -m benchmarks.real.sustained_report
 python -m benchmarks.real.persistence_report
 python -m benchmarks.real.foresight_report
+python -m benchmarks.real.path_report
 python -m benchmarks.real.advance_report
 cargo clippy --locked --all-targets -- -D warnings
 python benchmarks/motion.py

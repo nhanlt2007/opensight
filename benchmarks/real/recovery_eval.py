@@ -49,6 +49,7 @@ def replay(
     persistence=False,
     foresight=False,
     confirm_road=False,
+    check_paths=False,
 ):
     if hashlib.sha256(path.read_bytes()).hexdigest() != item["sha256"]:
         raise ValueError(path)
@@ -80,7 +81,9 @@ def replay(
         if temporal
         else {"recovery": not baseline}
     )
-    session = MetricSession(cap.get(5), det, depth, parallel_depth=fast, **opts)
+    session = MetricSession(
+        cap.get(5), det, depth, parallel_depth=fast, check_paths=check_paths, **opts
+    )
     start = float(item.get("start") or 0)
     end = float(item.get("end") or 0)
     incident = group in ("holdout", "check")
@@ -172,7 +175,10 @@ if __name__ == "__main__":
     p.add_argument("--index", type=int, default=0)
     p.add_argument("--count", type=int, default=1)
     p.add_argument("--confirm-road", action="store_true")
+    p.add_argument("--check-paths", action="store_true")
     a = p.parse_args()
+    if a.check_paths and not a.foresight:
+        p.error("--check-paths requires --foresight")
     if a.confirm_road and not a.foresight:
         p.error("--confirm-road requires --foresight")
     if not 0 <= a.index < a.count or a.timing and a.count != 1:
@@ -203,6 +209,7 @@ if __name__ == "__main__":
                 a.persistence,
                 a.foresight,
                 a.confirm_road,
+                a.check_paths,
             )
             if a.timing:
                 row.update(elapsed_ns=elapsed, late=late, fps=row["frames"] * 1e9 / elapsed)

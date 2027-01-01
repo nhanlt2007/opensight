@@ -1,11 +1,11 @@
-# OpenSight 0.25.0
+# OpenSight 0.25.1
 
 [Trang chính](../README.md) · [Số đo](../benchmarks/RESULTS.md) · [Guard](guard.md)
 
 Trong môi trường ảo Python 3.12 hoặc 3.13 có Rust stable, chạy lần lượt các lệnh sau.
 
 ```sh
-git clone --branch v0.25.0 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.25.1 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m pip install "maturin>=1.10,<2"
 python -m pip install -e ".[realtime,vision,test,evaluation]" --no-build-isolation
@@ -19,30 +19,28 @@ Hai lệnh chuẩn bị tải trọng số và xuất ONNX trên máy. Demo ghi 
 
 Dùng `--source 0 --show` cho webcam, `--source env:CAMERA_URL` cho luồng RTSP đã được phép truy cập. Chế độ `--dashcam` chỉ ước lượng chuyển động tương đối với camera. Tùy chọn `--bell` phát tín hiệu chuông nếu terminal hỗ trợ. Cần khai báo hướng đi hợp lệ để kiểm tra đi ngược chiều. Không bật webhook ngoài hệ thống khi chưa xác định nơi nhận dữ liệu.
 
-## Kết quả v0.25.0
+## Kết quả v0.25.1
 
-[Foresight](foresight.md) dùng lịch sử chuyển động của từng cặp xe để nhận ra tình huống áp sát. Khi xe khuất, hệ thống loại các điểm quang lưu nằm trên phương tiện che phía trước. Đây là tùy chọn thử nghiệm cho camera cố định. Chế độ mặc định và API Rust được giữ nguyên.
+Tùy chọn `--check-paths` kiểm tra khoảng cách dự báo của hai xe trước khi xếp hạng cảnh báo ở vòng xoay. Khi hai xe đi cùng hướng và có dấu hiệu giảm tốc, cả hai phải hiện rõ để được cộng điểm phanh. Bộ lọc dùng kích thước hộp xe trên ảnh. Đây là phép ước lượng, có thể sai khi bị che khuất hoặc hai xe có kích thước rất khác nhau. Chế độ mặc định và API Rust giữ nguyên.
 
 ```sh
 opensight guard --source traffic.mp4 --foresight --fast --jsonl runs/all.jsonl
-opensight guard --source traffic.mp4 --foresight --confirm-road --fast --jsonl runs/road.jsonl
-opensight guard --source traffic.mp4 --foresight --verified-only --fast --jsonl runs/strict.jsonl
+opensight guard --source traffic.mp4 --foresight --check-paths --fast --jsonl runs/paths.jsonl
 ```
 
-| Chỉ số | Persistence | Foresight |
+| Chỉ số | Foresight | Thêm kiểm tra quỹ đạo |
 |---|---:|---:|
-| Cảnh báo trong 1,5 giây trước sự kiện vòng xoay | 12/51 | 31/51 |
-| Cảnh báo trước ít nhất 1 giây | 4/51 | 21/51 |
-| Cặp xe đứng đầu khớp hai điểm đánh dấu | 3/19 | 5/19 |
-| Đoạn đối chứng Carmel có cảnh báo | 4/90 | 27/90 |
-| Còn đúng hai ID khi hết che khuất trên SVMOT | 1.164/2.269 | 1.168/2.269 |
-| Video tai nạn TAD mới có cảnh báo | 9/24 | 9/24 |
-| FPS gộp trên Apple M5 Pro | 92,93 | 86,94 |
+| Cảnh báo trong 1,5 giây trước sự kiện vòng xoay | 31/51 | 20/51 |
+| Cảnh báo trước ít nhất 1 giây | 21/51 | 11/51 |
+| Cặp xe đứng đầu khớp cả hai điểm đánh dấu | 5/19 | 5/19 |
+| Tỷ lệ đúng khi đã đưa ra cặp xe | 5/14 | 5/11 |
+| Đối chứng Carmel dùng khi phát triển | 27/90 | 4/90 |
+| Đối chứng Carmel ở thời điểm khác | 26/72 | 6/72 |
+| Video tai nạn TAD mới có cảnh báo | 4/12 | 4/12 |
+| FPS gộp trên Apple M5 Pro | 86,94 | 92,38 |
 
-**Chưa đạt đồng thời các mục tiêu.** Tỷ lệ 60,78% đo trên tập phát triển gồm cả tình huống suýt va chạm. Cảnh báo nhầm cặp vẫn có thể trúng về thời gian. Khi chỉ nhận cảnh báo có mức `verified`, báo sai trên Carmel giảm còn 1/90 nhưng chỉ còn 8/51 sự kiện được cảnh báo sớm.
+**Chưa đạt đồng thời hai mục tiêu.** Trên 72 đoạn tách riêng, báo sai còn 8,33%. Ba camera đã từng xuất hiện trong dữ liệu cũ. Tập phát triển 51 sự kiện gồm cả tình huống suýt va chạm và có thể tính đúng thời gian dù nhầm xe. TAD chỉ có nhãn ở cấp video trong lần đo này. Không có bằng chứng mới về cải thiện nhận diện cặp xe khuất. Cả 20 video ACCIDENT trùng tên gốc trong danh sách huấn luyện cũ và chỉ được dùng để kiểm tra hồi quy.
 
-Trên bốn cảnh SVMOT chưa dùng để chọn bộ lọc, `--confirm-road` giảm số video có cảnh báo từ 14/17 xuống 2/17. SVMOT có nhãn che khuất nhưng không xác nhận từng video có tai nạn hay không. Số lần đổi nhầm ID trên toàn bộ 30 chuỗi tăng từ 393 lên 397. Trên TAD, bộ lọc chỉ giữ cảnh báo ở 2/24 tệp. TAD không cung cấp mốc va chạm trong phép đo này.
+Có 28/51 video vượt 60 FPS khi bật bộ lọc. Phép đo tính từ giải mã đến tạo báo cáo, chưa tính vẽ hay xuất video. Chỉ dùng để nghiên cứu. Không dựa vào cảnh báo để lái xe hoặc điều khiển phương tiện.
 
-Chỉ 24/51 video Foresight vượt 60 FPS riêng lẻ. Phép đo bao gồm giải mã đến tạo báo cáo, chưa tính vẽ hay xuất video. Chỉ dùng để nghiên cứu. Không dựa vào cảnh báo để lái xe hoặc điều khiển phương tiện.
-
-[Chi tiết từng video](../benchmarks/real/v25) · [Phương pháp và kết quả](../benchmarks/RESULTS.md)
+[Chi tiết từng video](../benchmarks/real/paths) · [Phương pháp và kết quả](../benchmarks/RESULTS.md) · [Các chế độ Foresight](foresight.md)

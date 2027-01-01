@@ -66,7 +66,10 @@ class MetricSession:
         sustained=False,
         persistence=False,
         foresight=False,
+        check_paths=False,
     ):
+        if check_paths and not foresight:
+            raise ValueError("Path checks require foresight")
         if sum((foresight, persistence, sustained, consensus)) > 1:
             raise ValueError("Choose one of foresight, persistence, sustained or consensus")
         consensus = consensus or sustained or persistence or foresight
@@ -181,7 +184,7 @@ class MetricSession:
                         if foresight:
                             from .foresight import Foresight
 
-                            self.recovery = Foresight(verified_only)
+                            self.recovery = Foresight(verified_only, check_paths=check_paths)
                             self.flow.sustained = True
                             self.flow.partial_tracks = True
                             self.participants.bridge.mask_occluders = True

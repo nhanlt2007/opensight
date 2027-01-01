@@ -43,12 +43,36 @@ def support(v, prior, hidden):
     return 0.25 * stable + 0.25 * closing - 0.25 * miss - 0.65 * bool(hidden)
 
 
+def path_margin(v, hidden):
+    """Adjust a circulating proposal in units of the Foresight ranking score."""
+    gap, _, _, miss, cosine, ratio = v[:6]
+    # The projected offsets use the mean width and height of the two boxes.
+    # Outside the unit ellipse, centre trajectories lack close-contact support.
+    if miss > 1.0:
+        return None
+    alignment = min(1.0, max(0.0, v[28]))
+    # For a close follower, braking can precede a large change in closing speed.
+    # Only observed pairs qualify. Never infer braking from an occlusion bridge.
+    braking = (
+        not hidden
+        and v[21] >= 2
+        and gap < 1.65
+        and cosine > 0.85
+        and ratio > 0.65
+        and miss < 0.8
+        and v[53] > 0.20
+        and v[14] > 0.20
+    )
+    return alignment + ratio - miss - 8.0 * v[36] + 2.0 * braking - 2.8
+
+
 class Foresight(Persistence):
     """Revisit earlier approach trajectories before a second positive vote."""
 
-    def __init__(self, verified_only=False):
+    def __init__(self, verified_only=False, *, check_paths=False):
         super().__init__()
         self.verified_only = verified_only
+        self.check_paths = check_paths
         self.forecast = forecast_model()
 
     def candidates(self, ts, d, rows, offset):
@@ -113,6 +137,11 @@ class Foresight(Persistence):
             score = evidence + 2.75
             if score < offset:
                 continue
+            if self.check_paths:
+                adjustment = path_margin(v, hidden)
+                if adjustment is None or score + adjustment < offset:
+                    continue
+                score += adjustment
             event = dict(
                 pair,
                 repeated=bool(prior),
@@ -122,6 +151,8 @@ class Foresight(Persistence):
                 motion_support=bonus,
                 alert_grade="verified" if strict else "early",
             )
+            if self.check_paths:
+                event.update(path_adjustment=adjustment, projected_miss=v[3])
             proposals.append((score, event, False))
         self.previous = current
         if not proposals:
@@ -144,6 +175,8 @@ class Foresight(Persistence):
         out = Anticipate.step(self, ts, d, alerts, threshold, reset)
         d.pop("anticipate", None)
         d["foresight"] = True
+        if self.check_paths:
+            d["check_paths"] = True
         for a in out:
             if a["kind"] == COLLISION:
                 a.pop("anticipate", None)

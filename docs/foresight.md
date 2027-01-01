@@ -15,11 +15,21 @@ The Python equivalents are `MetricSession(fps, foresight=True)` and `MetricSessi
 
 The first command emits both grades. Its early alerts can be frequent on ordinary traffic. For those alerts `confirmed` is false. The second command suppresses early alerts without reranking. A verified alert still needs human review. The policy does not actuate a vehicle. Keep it separate from emergency notifications and driving decisions.
 
+## Screen roundabout approaches
+
+Run `opensight guard --source traffic.mp4 --foresight --check-paths --fast --jsonl runs/paths.jsonl` or use `MetricSession(fps, foresight=True, check_paths=True)`. The extra check applies only inside the circulating ranker. It runs after the usual motion and score requirements and before choosing the winning pair. A rejected pair can therefore make room for another candidate. The straight-road and crossing branches stay unchanged.
+
+The filter projects the relative displacement of the box centres up to 1.5 seconds. The x and y offsets are divided by the pair's mean width and height respectively. A closest approach outside the resulting unit ellipse is discarded. This is an image-space approximation. It can reject real side impacts, especially with truncated boxes or different vehicle sizes.
+
+For each surviving pair the adjustment is alignment clipped to [0, 1] plus the smaller-to-larger area ratio, minus projected miss, eight times camera shift and a 2.8 point offset. Add two points for possible braking only with two directly visible vehicles, two or more past pair samples, gap below 1.65, heading cosine over 0.85, area ratio over 0.65, miss below 0.8, mean closing rate over 0.2 and a decrease in either vehicle's normalized speed over 0.2. Earlier history can include bridged boxes. A currently hidden vehicle cannot receive this bonus. This heuristic cannot identify which driver braked.
+
+The report includes `check_paths` on policy updates. Surviving circulating alerts expose `projected_miss` and `path_adjustment`. Neither value is a probability. The operating point was selected on the development sets and loses many early warnings. See [the paired replay](../benchmarks/RESULTS.md) before enabling it.
+
 ## Confirm straight-road alerts
 
 `opensight guard --source traffic.mp4 --foresight --confirm-road --fast --jsonl runs/road.jsonl` applies a separate filter after inference. The Python equivalent is to create one `opensight.road_confirmation.RoadConfirmation` per recording and call `apply(report)` once per frame before sending notifications. It changes the alerts in place.
 
-The filter requires four unbridged observations of the same unordered pair within 500 ms spanning at least 300 ms. The contact estimates must stay within 0.06 normalized image distance of the current point. Circulating scenes, the dedicated crossing path and unrelated alerts bypass the filter. Do not combine it with `--confirm-pair`. The extra confirmation can remove legitimate warnings, including seven of nine previously flagged TAD recordings. See [the separate transfer test](../benchmarks/RESULTS.md#optional-road-confirmation).
+The filter requires four unbridged observations of the same unordered pair within 500 ms spanning at least 300 ms. The contact estimates must stay within 0.06 normalized image distance of the current point. Circulating scenes, the dedicated crossing path and unrelated alerts bypass the filter. Do not combine it with `--confirm-pair`. The extra confirmation can remove legitimate warnings, including seven of nine previously flagged TAD recordings. See [the separate transfer test](../benchmarks/RESULTS-0.25.0.md#optional-road-confirmation).
 
 ## How it follows a partially hidden vehicle
 
