@@ -152,6 +152,11 @@ def main(argv=None):
         help="Experimental fixed-camera event recovery (more false alarms)",
     )
     g.add_argument(
+        "--screen",
+        action="store_true",
+        help="Screen Continuity notifications and retain review_pairs in local JSONL",
+    )
+    p.add_argument(
         "--continuity",
         action="store_true",
         help="Experimental high-recall roundabout warnings with straight-road confirmation",
@@ -253,6 +258,8 @@ def main(argv=None):
         )
     except (ValueError, TypeError, OSError) as exc:
         p.error(str(exc))
+    if a.screen:
+        a.continuity = True
     if a.continuity:
         if a.check_paths or a.confirm_road or a.confirm_pair:
             p.error("--continuity includes its own path and confirmation policy")
@@ -391,6 +398,7 @@ def main(argv=None):
             foresight=a.foresight,
             check_paths=a.check_paths,
             continuity=a.continuity,
+            screen=a.screen,
             converge=a.converge,
             anticipate=a.anticipate,
             verified_only=a.verified_only,

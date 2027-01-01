@@ -11,6 +11,17 @@ opensight guard --source env:CAMERA_URL --jsonl runs/live.jsonl --webhook-env AL
 
 Use your own trusted video or an authorized camera. The numeric source selects a local webcam. A direct RTSP URL is accepted. For private streams, pass the environment variable name as shown to keep passwords out of shell history. Native decoders may still log connection details. The reader uses TCP where negotiated, with an eight-second open timeout and four-second read timeout on FFmpeg streams. A dropped stream exits with an error. There is no automatic reconnection. Press Q or Escape in the display window to stop. Without a JSONL path, telemetry goes to standard output. The optional bell emits the terminal BEL character and depends on terminal settings.
 
+## Screening notifications
+
+`opensight guard --source circle.mp4 --screen --fast --jsonl runs/screen.jsonl` and `MetricSession(fps, screen=True)` run an optional fixed-camera decision rule. This mode can suppress genuine warnings. The default guard and the original Continuity behavior remain available.
+
+* `review_pairs` records the Continuity collision list before screening. It is local to the frame report. The HUD, bell and webhook read only `alerts`. The candidate list does not count toward screened recall.
+* `alerts` carries unrelated advisories and at most one screened collision per frame. A stricter path ranker can select a different pair from the review list. Both rankers share the input tracks and maintain independent histories and cooldowns. The field `screen_basis` explains the decision. Scores are uncalibrated.
+* `road` retains a collision that passed the existing straight-road decision or explicit crossing rule. `verified` retains a directly observed verified turn. `path` requires a direct pair that passed projected path checks with at least 0.75 evidence. `turn` requires a direct Continuity pair with trigger margin at least 3.5 and a projected miss at most 0.7 normalized box units.
+* `transverse` can admit a repeated crossing before the usual road confirmation window fills. Both image IDs must be present without bridges. The approach must have at least 0.2 s of persistence, closing greater than 0.85 in image-motion units, miss below 0.8 widths, alignment above 0.6 and gap reduction above 0.15. These quantities use image geometry. Do not interpret them as measured distances in metres.
+
+The rule checks these routes in order and never grafts the IDs of one proposal onto another. `--screen` implies `--continuity` and has the same exclusions. See the [paired replay](../benchmarks/RESULTS.md) before selecting a mode.
+
 ## Reviewing turns and partial occlusions
 
 Use `opensight guard --source circle.mp4 --continuity --fast --jsonl runs/circle.jsonl` for offline inspection of fixed-camera recordings. This experimental option enables Foresight, reranks circulating pairs and applies the straight-road confirmation rule. Do not combine it with `--check-paths`, `--confirm-road` or `--confirm-pair`. The ordinary guard stays unchanged.

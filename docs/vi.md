@@ -1,11 +1,11 @@
-# OpenSight 0.26.0
+# OpenSight 0.26.1
 
 [Trang chính](../README.md) · [Số đo](../benchmarks/RESULTS.md) · [Guard](guard.md)
 
 Trong môi trường ảo Python 3.12 hoặc 3.13 có Rust stable, chạy lần lượt các lệnh sau.
 
 ```sh
-git clone --branch v0.26.0 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.26.1 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m pip install "maturin>=1.10,<2"
 python -m pip install -e ".[realtime,vision,test,evaluation]" --no-build-isolation
@@ -19,30 +19,26 @@ Hai lệnh chuẩn bị tải trọng số và xuất ONNX trên máy. Demo ghi 
 
 Dùng `--source 0 --show` cho webcam, `--source env:CAMERA_URL` cho luồng RTSP đã được phép truy cập. Chế độ `--dashcam` chỉ ước lượng chuyển động tương đối với camera. Tùy chọn `--bell` phát tín hiệu chuông nếu terminal hỗ trợ. Cần khai báo hướng đi hợp lệ để kiểm tra đi ngược chiều. Không bật webhook ngoài hệ thống khi chưa xác định nơi nhận dữ liệu.
 
-## Kết quả v0.26.0
+## Kết quả v0.26.1
 
-Chế độ thử nghiệm `--continuity` xét thay đổi tốc độ và hướng đi trước khi xếp hạng từng cặp xe. Chế độ này chỉ dành cho camera cố định. Khi bị che một phần, xe có thể giữ ID hiển thị thêm tối đa 240 ms. Vị trí ngoại suy mang cờ `extrapolated` và không được dùng để kích hoạt cảnh báo. Chế độ mặc định và API Rust giữ nguyên.
+Chế độ `--screen` dành cho camera cố định. Trường `review_pairs` trong JSONL giữ lại các cặp nghi vấn của Continuity để xem lại. Chỉ trường `alerts` điều khiển cảnh báo trên màn hình, chuông và webhook. Chế độ mặc định và `--continuity` giữ nguyên.
 
 ```sh
-opensight guard --source traffic.mp4 --foresight --check-paths --fast --jsonl runs/paths.jsonl
 opensight guard --source traffic.mp4 --continuity --fast --jsonl runs/turns.jsonl
+opensight guard --source traffic.mp4 --screen --fast --jsonl runs/screen.jsonl
 ```
 
-| Chỉ số | Kiểm tra quỹ đạo 0.25.1 | Continuity 0.26.0 |
+| Chỉ số | Continuity | Bật sàng lọc |
 |---|---:|---:|
-| Cảnh báo trong 1,5 giây trước sự kiện | 20/51 | 32/51 |
-| Cảnh báo sớm ít nhất 1 giây trong khoảng đó | 11/51 | 22/51 |
-| Cặp xe đứng đầu khớp cả hai điểm | 5/19 | 5/19 |
-| Có ít nhất một cặp đúng trong các cảnh báo sớm | 5/19 | 6/19 |
-| Đoạn bình thường có báo sai ở camera USF mới | 5/60 | 0/60 |
-| Đoạn đối chứng có cảnh báo tại Carmel | 10/162 | 58/162 |
-| Video tai nạn TAD có cảnh báo bất kỳ | 3/17 | 1/17 |
-| FPS gộp trên Apple M5 Pro | 92,38 | 92,43 |
+| Cảnh báo trong 1,5 giây trước sự kiện vòng xoay | 32/51 | 17/51 |
+| Cặp xe đứng đầu khớp cả hai điểm | 5/19 | 4/19 |
+| Đoạn đối chứng Carmel cũ có báo động | 58/162 | 5/162 |
+| Đoạn Carmel ở thời điểm mới có báo động | 20/60 | 6/60 |
+| Camera Street Scene mới có báo động | 0/30 | 0/30 |
+| Cảnh báo sớm trên video bắt đầu sát va chạm | 1/25 | 3/25 |
+| TAD có cảnh báo bất kỳ | 1/17 | 2/17 |
+| FPS gộp trên Apple M5 Pro | 92,43 | 94,45 |
 
-**Báo sai tăng mạnh tại Carmel.** Dữ liệu vòng xoay gồm cả tình huống suýt va chạm và đã dùng để chọn cấu hình. Một cảnh báo có thể đúng thời điểm nhưng sai cặp xe. Sáu video bình thường mới cùng một góc máy, mỗi video lấy mười đoạn dài mười giây. Chưa đủ căn cứ kết luận tỷ lệ báo sai dưới 5% ở nhiều camera. TAD chỉ có nhãn ở cấp video.
+**Sàng lọc làm giảm số cảnh báo sớm ở vòng xoay.** Chỉ dùng khi chấp nhận bỏ sót để giảm báo sai. Tập 51 sự kiện đã dùng khi phát triển và có cả tình huống suýt va chạm. Dù đúng thời gian vẫn có thể nhầm xe. Chưa có bằng chứng cải thiện nhận diện xe bị khuất. Camera mới có 30 đoạn dài 5 giây từ một góc nhìn. TAD chỉ có nhãn cấp video. Có 28/51 video vượt 60 FPS khi đo riêng. Không dùng để lái xe hay điều khiển phương tiện.
 
-Trên AICC22-Custom và VNTraffic, cả hai chế độ giữ đúng hai ID đến cuối 13/70 lần hai hộp xe chồng lên nhau. Đây là kiểm tra theo dõi xe. Chưa có bằng chứng nhận diện tốt hơn cặp xe bị khuất trong tai nạn thật.
-
-Có 25/51 video vượt 60 FPS. Phép đo tính từ giải mã đến tạo báo cáo, chưa tính vẽ hay xuất video. Chỉ dùng để nghiên cứu và xem lại video. Không dựa vào cảnh báo để lái xe hay điều khiển phương tiện.
-
-[Chi tiết từng video](../benchmarks/real/v26) · [Phương pháp và kết quả](../benchmarks/RESULTS.md) · [Cách chấm điểm](foresight.md#continuity)
+[Chi tiết từng video](../benchmarks/real/screen) · [Báo cáo](../benchmarks/RESULTS.md) · [Cơ chế sàng lọc](guard.md#screening-notifications)

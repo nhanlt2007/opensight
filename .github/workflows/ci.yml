@@ -48,6 +48,7 @@ jobs:
       - run: python -m benchmarks.real.foresight_report
       - run: python -m benchmarks.real.path_report
       - run: python -m benchmarks.real.continuity_report
+      - run: python -m benchmarks.real.screen_report
   integration:
     env:
       HF_HUB_DISABLE_XET: "1"

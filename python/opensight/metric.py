@@ -68,7 +68,10 @@ class MetricSession:
         foresight=False,
         check_paths=False,
         continuity=False,
+        screen=False,
     ):
+        self.screen = screen
+        continuity = continuity or screen
         if continuity and check_paths:
             raise ValueError("Choose continuity or path checks")
         foresight = foresight or continuity
@@ -191,11 +194,16 @@ class MetricSession:
                         from .consensus import Consensus
 
                         if foresight:
-                            from .foresight import Foresight
+                            if screen:
+                                from .screen import Screen
 
-                            self.recovery = Foresight(
-                                verified_only, check_paths=check_paths, continuity=continuity
-                            )
+                                self.recovery = Screen(verified_only)
+                            else:
+                                from .foresight import Foresight
+
+                                self.recovery = Foresight(
+                                    verified_only, check_paths=check_paths, continuity=continuity
+                                )
                             self.participants.continuity = continuity
                             self.flow.sustained = True
                             self.flow.partial_tracks = True
@@ -477,7 +485,10 @@ class MetricSession:
                 details, time_s=round(ts, 5), generation=self.generation, alerts=alerts
             )
             self.road_gate.apply(gate_report)
-            alerts = gate_report["alerts"]
+            if self.screen:
+                alerts = self.recovery.finish(details, gate_report["alerts"], alerts)
+            else:
+                alerts = gate_report["alerts"]
             details.update(continuity=True, confirm_road=True)
             # Display only. None of the estimators or alert gates see these boxes.
             details["image_tracks"].extend(self.participants.inferred)

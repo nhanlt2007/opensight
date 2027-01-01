@@ -1,4 +1,4 @@
-# OpenSight · v0.26.0
+# OpenSight · v0.26.1
 
 ![Real highway video with radar, estimated ground velocities and two-second forecasts](assets/demo_preview.gif)
 
@@ -12,34 +12,37 @@ The GIF uses **review** on ordinary UA-DETRAC highway traffic. A red candidate i
 
 [Tiếng Việt](docs/vi.md) · [Benchmarks and failures](benchmarks/RESULTS.md) · [Guard](docs/guard.md) · [Rust API](docs/core.md) · [Security](SECURITY.md)
 
-## What changed in 0.26.0
+## What changed in 0.26.1
 
-[Continuity](docs/foresight.md#continuity) warns earlier on turns, ranks vehicle pairs separately and displays short gaps in partially hidden tracks. **It produces frequent false alarms at familiar roundabouts.** Use it for offline review. The default guard and Rust API are unchanged.
+`--screen` keeps the Continuity review list in JSONL and makes a separate decision about which vehicle pairs trigger a notification. The original `--continuity` mode and the default guard are unchanged.
 
-| Fixed camera | 0.25.1 path checks | 0.26.0 `--continuity` |
+**Screening misses more early events at roundabouts.** Use the original mode for higher sensitivity when reviewing recordings. Neither setting meets all targets.
+
+| Fixed-camera measure | Continuity | Screened |
 |---|---:|---:|
-| Early reports within 1.5 seconds of onset | 20/51 | 32/51 |
-| Top early pair matched both marks | 5/19 | 5/19 |
-| Any early pair matched both marks | 5/19 | 6/19 |
-| New campus camera, normal windows flagged | 5/60 | 0/60 |
-| Carmel, ordinary windows flagged | 10/162 | 58/162 |
-| TAD accident files with any report | 3/17 | 1/17 |
-| Pooled M5 Pro CPU FPS, separate runs | 92.38 | 92.43 |
+| Early roundabout warnings | 32/51 | 17/51 |
+| Correct top early pair | 5/19 | 4/19 |
+| Earlier Carmel windows flagged | 58/162 | 5/162 |
+| New time windows at those sites | 20/60 | 6/60 |
+| New Street Scene camera | 0/30 | 0/30 |
+| ACCIDENT clips with less than 1.5 s before impact, early | 1/25 | 3/25 |
+| TAD accident files with any report | 1/17 | 2/17 |
+| Pooled Apple M5 Pro CPU FPS | 92.43 | 94.45 |
 
-The 51 roundabout files informed development and include near misses. They measure timing even if a report names the wrong vehicles. The new camera represents one street, with ten minutes of sampled footage. TAD labels cover whole videos. Only 25/51 timed files exceeded 60 FPS individually. The timing excludes rendering and serialization.
+The 51 roundabout files include near misses and informed development. The campus and road tests in older versions cover different inputs. The new camera measurement covers just 150 seconds at one site. Only 28/51 screened files exceeded 60 FPS individually. The timed passes ran separately and excluded rendering and serialization.
 
 ```sh
-opensight guard --source traffic.mp4 --continuity --fast --jsonl runs/turns.jsonl
+opensight guard --source traffic.mp4 --screen --fast --jsonl runs/screen.jsonl
 ```
 
-[Measurements and reproduction](benchmarks/RESULTS.md) · [Previous results](benchmarks/RESULTS-0.25.1.md)
+[How screening works](docs/guard.md#screening-notifications) · [Video results and failures](benchmarks/RESULTS.md) · [0.26.0 results](benchmarks/RESULTS-0.26.0.md)
 
 ## Run the radar
 
 Use a fresh Python 3.12 or 3.13 virtual environment with stable Rust and a native linker. One-time preparation downloads and verifies the upstream checkpoints, then exports two CPU graphs.
 
 ```sh
-git clone --branch v0.26.0 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.26.1 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m venv .venv
 source .venv/bin/activate
@@ -183,6 +186,7 @@ python -m benchmarks.real.persistence_report
 python -m benchmarks.real.foresight_report
 python -m benchmarks.real.path_report
 python -m benchmarks.real.continuity_report
+python -m benchmarks.real.screen_report
 python -m benchmarks.real.advance_report
 cargo clippy --locked --all-targets -- -D warnings
 python benchmarks/motion.py
