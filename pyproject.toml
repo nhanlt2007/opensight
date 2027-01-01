@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "opensight"
-version = "0.26.1"
+version = "0.27.0"
 description = "Self-supervised open-world vision and conformal trajectory prediction with Rust"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -32,7 +32,7 @@ python-source = "python"
 module-name = "opensight._core"
 features = ["pyo3/extension-module"]
 profile = "release"
-include = ["python/opensight/forecast.json", "python/opensight/margin.json","python/opensight/arc.json", "python/opensight/converge.json", "python/opensight/selective.json", "python/opensight/advance.json", "python/opensight/recovery.json", "python/opensight/circulation.npz", "python/opensight/interactions.json", "python/opensight/attribution.json", "python/opensight/viewpoint.json", "python/opensight/encounter.json", "python/opensight/approach.json", "python/opensight/pair.json", "python/opensight/conflict.onnx", "python/opensight/context.onnx", "python/opensight/braking.onnx", "python/opensight/road.onnx"]
+include = ["python/opensight/balance.json", "python/opensight/forecast.json", "python/opensight/margin.json","python/opensight/arc.json", "python/opensight/converge.json", "python/opensight/selective.json", "python/opensight/advance.json", "python/opensight/recovery.json", "python/opensight/circulation.npz", "python/opensight/interactions.json", "python/opensight/attribution.json", "python/opensight/viewpoint.json", "python/opensight/encounter.json", "python/opensight/approach.json", "python/opensight/pair.json", "python/opensight/conflict.onnx", "python/opensight/context.onnx", "python/opensight/braking.onnx", "python/opensight/road.onnx"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

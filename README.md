@@ -1,4 +1,4 @@
-# OpenSight · v0.26.1
+# OpenSight · v0.27.0
 
 ![Real highway video with radar, estimated ground velocities and two-second forecasts](assets/demo_preview.gif)
 
@@ -12,37 +12,35 @@ The GIF uses **review** on ordinary UA-DETRAC highway traffic. A red candidate i
 
 [Tiếng Việt](docs/vi.md) · [Benchmarks and failures](benchmarks/RESULTS.md) · [Guard](docs/guard.md) · [Rust API](docs/core.md) · [Security](SECURITY.md)
 
-## What changed in 0.26.1
+## What changed in 0.27.0
 
-`--screen` keeps the Continuity review list in JSONL and makes a separate decision about which vehicle pairs trigger a notification. The original `--continuity` mode and the default guard are unchanged.
+**Two more early warnings on 51 roundabout clips.** Both gains were in traffic conflicts. Early warnings on the vehicle-contact subset stayed at 9/17. The separate `--repeat-pair` option waits for prior evidence of both IDs and can suppress true alerts. The default guard and `--screen` remain available.
 
-**Screening misses more early events at roundabouts.** Use the original mode for higher sensitivity when reviewing recordings. Neither setting meets all targets.
+| Measure | 0.26.1 Screen | 0.27 Balance | Balance + repeat |
+|---|---:|---:|---:|
+| Early notifications on roundabout development clips | 17/51 | 19/51 | 9/51 |
+| At least one second of lead | 10/51 | 11/51 | 2/51 |
+| Highest-ranked early pair matches both marks | 4/19 | 4/19 | 2/19 |
+| Normal Carmel windows with a collision alarm, final sample | 7/90 | 6/90 | 3/90 |
+| Diagnostic score | 4.14/10 | 4.40/10 | 3.91/10 |
 
-| Fixed-camera measure | Continuity | Screened |
-|---|---:|---:|
-| Early roundabout warnings | 32/51 | 17/51 |
-| Correct top early pair | 5/19 | 4/19 |
-| Earlier Carmel windows flagged | 58/162 | 5/162 |
-| New time windows at those sites | 20/60 | 6/60 |
-| New Street Scene camera | 0/30 | 0/30 |
-| ACCIDENT clips with less than 1.5 s before impact, early | 1/25 | 3/25 |
-| TAD accident files with any report | 1/17 | 2/17 |
-| Pooled Apple M5 Pro CPU FPS | 92.43 | 94.45 |
+The 51 clips informed development and include near misses. The final 90 control windows cover new times at three familiar cameras. The extra check flagged 3/90 and warned early on 9/51. No tested setting demonstrated both requested targets together. Rangeline / 116th still had 2/30 false alarms with the extra check. The silent approach list reached 31/51. Only `alerts` counts as notification recall.
 
-The 51 roundabout files include near misses and informed development. The campus and road tests in older versions cover different inputs. The new camera measurement covers just 150 seconds at one site. Only 28/51 screened files exceeded 60 FPS individually. The timed passes ran separately and excluded rendering and serialization.
+The 0.27 CPU replay processed 11,558 frames at **91.45 pooled FPS** on Apple M5 Pro. 25/51 files exceeded 60 FPS individually. Partial-occlusion matching improved stable overlap pairs by four frame-level matches. Full exit identity remained at 16/27 episodes. This is experimental software for reviewing footage.
 
 ```sh
-opensight guard --source traffic.mp4 --screen --fast --jsonl runs/screen.jsonl
+opensight guard --source traffic.mp4 --balance --fast --jsonl runs/balance.jsonl
+opensight guard --source traffic.mp4 --balance --repeat-pair --fast --jsonl runs/repeated.jsonl
 ```
 
-[How screening works](docs/guard.md#screening-notifications) · [Video results and failures](benchmarks/RESULTS.md) · [0.26.0 results](benchmarks/RESULTS-0.26.0.md)
+[How confirmation works](docs/guard.md#balance-on-fixed-cameras) · [Results and scoring](benchmarks/RESULTS.md) · [Previous release](benchmarks/RESULTS-0.26.1.md)
 
 ## Run the radar
 
 Use a fresh Python 3.12 or 3.13 virtual environment with stable Rust and a native linker. One-time preparation downloads and verifies the upstream checkpoints, then exports two CPU graphs.
 
 ```sh
-git clone --branch v0.26.1 https://github.com/nhanlt2007/opensight.git
+git clone --branch v0.27.0 https://github.com/nhanlt2007/opensight.git
 cd opensight
 python -m venv .venv
 source .venv/bin/activate
@@ -187,6 +185,7 @@ python -m benchmarks.real.foresight_report
 python -m benchmarks.real.path_report
 python -m benchmarks.real.continuity_report
 python -m benchmarks.real.screen_report
+python -m benchmarks.real.balance_report
 python -m benchmarks.real.advance_report
 cargo clippy --locked --all-targets -- -D warnings
 python benchmarks/motion.py

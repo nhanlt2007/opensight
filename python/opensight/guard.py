@@ -152,6 +152,16 @@ def main(argv=None):
         help="Experimental fixed-camera event recovery (more false alarms)",
     )
     g.add_argument(
+        "--repeat-pair",
+        action="store_true",
+        help="With --balance, require earlier direct evidence for both IDs",
+    )
+    g.add_argument(
+        "--balance",
+        action="store_true",
+        help="Experimental approach filter with partial-occlusion ID recovery",
+    )
+    g.add_argument(
         "--screen",
         action="store_true",
         help="Screen Continuity notifications and retain review_pairs in local JSONL",
@@ -258,6 +268,12 @@ def main(argv=None):
         )
     except (ValueError, TypeError, OSError) as exc:
         p.error(str(exc))
+    if a.repeat_pair and not a.balance:
+        p.error("--repeat-pair requires --balance")
+    if a.balance:
+        if a.screen or a.continuity or a.check_paths or a.confirm_road or a.confirm_pair:
+            p.error("--balance includes its own path and confirmation policy")
+        a.foresight = True
     if a.screen:
         a.continuity = True
     if a.continuity:
@@ -399,6 +415,7 @@ def main(argv=None):
             check_paths=a.check_paths,
             continuity=a.continuity,
             screen=a.screen,
+            balance=a.balance,
             converge=a.converge,
             anticipate=a.anticipate,
             verified_only=a.verified_only,
@@ -411,7 +428,11 @@ def main(argv=None):
             from .reader import FileReader
 
             reader = FileReader(cap, width=1280, prefetch=True)
-        if a.confirm_road:
+        if a.repeat_pair:
+            from .confirmation import RepeatPair
+
+            confirmation = RepeatPair()
+        elif a.confirm_road:
             from .road_confirmation import RoadConfirmation
 
             confirmation = RoadConfirmation()

@@ -69,7 +69,11 @@ class MetricSession:
         check_paths=False,
         continuity=False,
         screen=False,
+        balance=False,
     ):
+        if balance and (screen or continuity or check_paths):
+            raise ValueError("Choose balance alone")
+        screen = screen or balance
         self.screen = screen
         continuity = continuity or screen
         if continuity and check_paths:
@@ -195,9 +199,9 @@ class MetricSession:
 
                         if foresight:
                             if screen:
-                                from .screen import Screen
+                                from .screen import Balance, Screen
 
-                                self.recovery = Screen(verified_only)
+                                self.recovery = (Balance if balance else Screen)(verified_only)
                             else:
                                 from .foresight import Foresight
 
@@ -205,6 +209,10 @@ class MetricSession:
                                     verified_only, check_paths=check_paths, continuity=continuity
                                 )
                             self.participants.continuity = continuity
+                            if balance:
+                                from .patch_bridge import PatchBridge
+
+                                self.participants.patch_bridge = PatchBridge()
                             self.flow.sustained = True
                             self.flow.partial_tracks = True
                             self.participants.bridge.mask_occluders = True

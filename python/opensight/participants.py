@@ -364,6 +364,7 @@ class Participants:
         self.supported = []
         self.check_appearance = False
         self.continuity = False
+        self.patch_bridge = None
         self.bridge = Bridge() if bridge else None
         self.joint = joint
         self.enhanced = enhanced
@@ -476,6 +477,10 @@ class Participants:
             from .continuity import retain
 
             self.inferred = retain(ts, self.tracks, visible, rows, projected, self.bridge.last)
+            if self.patch_bridge is not None:
+                self.patch_bridge.update(
+                    ts, gray, self.tracks, visible, rows, projected, self.inferred
+                )
         return {
             "image_tracks": tracks,
             "image_pairs": top,

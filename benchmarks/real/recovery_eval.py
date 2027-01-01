@@ -3,6 +3,7 @@
 import argparse
 import csv
 import hashlib
+import json
 import time
 from pathlib import Path
 
@@ -52,12 +53,15 @@ def replay(
     check_paths=False,
     continuity=False,
     screen=False,
+    balance=False,
 ):
     if hashlib.sha256(path.read_bytes()).hexdigest() != item["sha256"]:
         raise ValueError(path)
     cap = cv2.VideoCapture(str(path))
     opts = (
-        {"screen": True}
+        {"balance": True}
+        if balance
+        else {"screen": True}
         if screen
         else {"continuity": True}
         if continuity
@@ -98,6 +102,13 @@ def replay(
     gate = RoadConfirmation() if confirm_road else None
     n = late = 0
     times = []
+    if balance:
+        from opensight.confirmation import RepeatPair
+
+        from .path_eval import collect
+
+        repeat = RepeatPair()
+        repeated = []
     reader = FileReader(cap, width=1280 if incident else 0, prefetch=fast)
     try:
         begin = time.perf_counter_ns()
@@ -115,6 +126,9 @@ def replay(
             for a in report["alerts"]:
                 if a["kind"] == COLLISION:
                     times.append((ts, a["source"] == "image_pair", a.get("recovered", False)))
+            if balance:
+                repeat.apply(report)
+                collect(repeated, report["alerts"], ts)
             n += 1
             late += int((time.perf_counter_ns() - t) * 60 > 10**9)
         reader.close()
@@ -136,6 +150,7 @@ def replay(
     return (
         {
             "name": path.name,
+            **({"repeated": json.dumps(repeated)} if balance else {}),
             "frames": n,
             "last_s": report["time_s"],
             "alarms": len(times),
@@ -163,6 +178,7 @@ if __name__ == "__main__":
     policy = p.add_mutually_exclusive_group()
     policy.add_argument("--v13", action="store_true")
     policy.add_argument("--sensitive", action="store_true")
+    policy.add_argument("--balance", action="store_true")
     policy.add_argument("--screen", action="store_true")
     policy.add_argument("--continuity", action="store_true")
     policy.add_argument("--foresight", action="store_true")
@@ -220,6 +236,7 @@ if __name__ == "__main__":
                 a.check_paths,
                 a.continuity,
                 a.screen,
+                a.balance,
             )
             if a.timing:
                 row.update(elapsed_ns=elapsed, late=late, fps=row["frames"] * 1e9 / elapsed)

@@ -15,9 +15,13 @@ from .pair_report import rows
 ROOT = Path(__file__).parent / "v17"
 
 
-def prepare(archives, output):
+def prepare(archives, output, *, windows=None):
     groups = defaultdict(list)
-    for r in rows(ROOT / "carmel.csv") + (rows(ROOT / "events.csv") if ROOT.name == "v21" else []):
+    if windows is None:
+        windows = rows(ROOT / "carmel.csv")
+        if ROOT.name == "v21":
+            windows += rows(ROOT / "events.csv")
+    for r in windows:
         groups[r["camera"]].append(r)
     for camera, windows in groups.items():
         folder = archives / camera / "testdata"
@@ -145,6 +149,7 @@ if __name__ == "__main__":
     p.add_argument("windows", type=Path)
     p.add_argument("--archives", type=Path)
     versions = p.add_mutually_exclusive_group()
+    versions.add_argument("--v27", action="store_true", help="Prepare all 500 Balance windows")
     versions.add_argument("--v24", action="store_true", help="Use 0.24 controls")
     versions.add_argument("--v23", action="store_true", help="Use 0.23 windows")
     versions.add_argument("--v22", action="store_true", help="Use 0.22 windows")
@@ -162,7 +167,16 @@ if __name__ == "__main__":
     if not args.archives and not args.prior or args.prior and not args.output:
         p.error("Use --archives or supply both --prior and --output")
     cv2.setNumThreads(1)
-    if args.v24:
+    if args.v27:
+        if args.prior:
+            p.error("--v27 supports archive preparation only")
+        from .balance_report import PLANS
+
+        records = [
+            r for g, plan in PLANS.items() if g != "holdout" for r in rows(ROOT.parent / plan)
+        ]
+        prepare(args.archives, args.windows, windows=records)
+    elif args.v24:
         if args.prior:
             p.error("Use arc_screen --v24")
         ROOT = ROOT.parent / "v24"
@@ -184,7 +198,7 @@ if __name__ == "__main__":
         ROOT = ROOT.parent / "v19"
     elif args.v18:
         ROOT = ROOT.parent / "v18"
-    if args.archives:
+    if args.archives and not args.v27:
         prepare(args.archives, args.windows)
     if args.prior:
         nearest(args.windows, args.prior, args.output)

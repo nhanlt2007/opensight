@@ -13,9 +13,9 @@ from .approach_history import features, incoming
 from .persistence import Persistence, rank_pair
 
 
-@lru_cache(maxsize=1)
-def forecast_model():
-    obj = json.loads(Path(__file__).with_name("forecast.json").read_text())
+@lru_cache(maxsize=2)
+def forecast_model(name="forecast"):
+    obj = json.loads(Path(__file__).with_name(name + ".json").read_text())
     return Forest(obj["bias"], [[tuple(node) for node in tree] for tree in obj["trees"]])
 
 
@@ -66,12 +66,22 @@ def path_margin(v, hidden):
     return alignment + ratio - miss - 8.0 * v[36] + 2.0 * braking - 2.8
 
 
+def balance_margin(v, hidden, local, evidence):
+    """Blend the hard-negative forest with the original temporal score."""
+    # Empirical calibration on circulating approaches. Bound the historical
+    # miss term and charge a separate penalty for any missing observation.
+    old_miss, scale_ratio = min(2.0, v[42]), v[5]
+    return 0.9 * (local - evidence) + 0.5 * (old_miss - scale_ratio) - 0.65 * (1 + bool(hidden))
+
+
 class Foresight(Persistence):
     """Revisit earlier approach trajectories before a second positive vote."""
 
-    def __init__(self, verified_only=False, *, check_paths=False, continuity=False):
+    def __init__(self, verified_only=False, *, check_paths=False, continuity=False, balance=False):
         super().__init__()
         self.verified_only = verified_only
+        self.balance = forecast_model("balance") if balance else None
+        continuity = continuity or balance
         if continuity and check_paths:
             raise ValueError("Choose continuity or path checks")
         self.continuity = continuity
@@ -145,7 +155,10 @@ class Foresight(Persistence):
             if self.continuity:
                 from .continuity import maneuver_margin, pair_priority
 
-                adjustment = maneuver_margin(v, hidden)
+                if self.balance is not None:
+                    adjustment = balance_margin(v, hidden, self.balance.score(v), evidence)
+                else:
+                    adjustment = maneuver_margin(v, hidden)
                 score += adjustment
             if score < offset:
                 continue

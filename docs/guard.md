@@ -11,6 +11,18 @@ opensight guard --source env:CAMERA_URL --jsonl runs/live.jsonl --webhook-env AL
 
 Use your own trusted video or an authorized camera. The numeric source selects a local webcam. A direct RTSP URL is accepted. For private streams, pass the environment variable name as shown to keep passwords out of shell history. Native decoders may still log connection details. The reader uses TCP where negotiated, with an eight-second open timeout and four-second read timeout on FFmpeg streams. A dropped stream exits with an error. There is no automatic reconnection. Press Q or Escape in the display window to stop. Without a JSONL path, telemetry goes to standard output. The optional bell emits the terminal BEL character and depends on terminal settings.
 
+## Balance on fixed cameras
+
+Run `opensight guard --source circle.mp4 --balance --fast --jsonl runs/balance.jsonl` or use `MetricSession(fps, balance=True)`. Choose one of `--balance`, `--screen` and `--continuity`. The default guard is unchanged.
+
+* `approach_pairs` stores sensitive candidates for review. In circulating scenes a motion forest trained with difficult negatives contributes 90% of the blended margin. The adjustment also uses prior projected separation, apparent scale ratio and a penalty for missing observations. These scores are uncalibrated. On ordinary roads the list mirrors screened collisions.
+* `alerts` drives notifications. In circulating scenes the filter accepts a directly observed Screen pair that is verified, has evidence at least 1.0, or agrees with the approach model on both IDs. A direct approach candidate can also match a recent Screen pair or repeat with evidence of at least 0.4 on both observations. The pair order is immaterial. The history lasts 0.65 seconds and clears on scene changes, clock discontinuities and large camera motion. A qualifying Screen pair has priority. Only one collision can be emitted per frame. Ordinary roads retain the Screen policy.
+* A partially hidden vehicle can appear in `image_tracks` with `bridged=true`, a `patch_score` and no metric ID. The system masks the blocking region and compares visible texture against the last measured crop for up to 0.4 seconds. It rejects ambiguous matches. These supplemental boxes are appended after alert evaluation and cannot refresh an ID or confirm a collision.
+
+For stricter delivery use `opensight guard --source circle.mp4 --balance --repeat-pair --fast --jsonl runs/repeated.jsonl`. Before the CLI writes JSONL, it requires direct observations of the same two IDs on an earlier frame 40–600 ms ago, in either an alert or the local approach list. Only a current direct alert can pass. This extra filter can delay or lose genuine warnings. It clears history after a generation change, timestamp reversal, gap over 350 ms, change of road mode or excessive camera motion. For Python, initialize `RepeatPair` from `opensight.confirmation` once per stream and call `gate.apply(report)` on every frame before delivery.
+
+Read [the paired benchmark](../benchmarks/RESULTS.md) before interpreting any warning. The filter still misses most early events.
+
 ## Screening notifications
 
 `opensight guard --source circle.mp4 --screen --fast --jsonl runs/screen.jsonl` and `MetricSession(fps, screen=True)` run an optional fixed-camera decision rule. This mode can suppress genuine warnings. The default guard and the original Continuity behavior remain available.
